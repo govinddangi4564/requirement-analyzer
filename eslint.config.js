@@ -12,11 +12,13 @@ export default [
       "client/dist/**",
       ".vercel/**",
       "coverage/**",
+      "playwright-report/**",
+      "test-results/**",
     ],
   },
   js.configs.recommended,
   {
-    files: ["api/**/*.js", "server/**/*.js", "eslint.config.js"],
+    files: ["api/**/*.js", "server/**/*.js", "e2e/**/*.{js,mjs}", "playwright.config.js", "eslint.config.js"],
     languageOptions: {
       ecmaVersion: 2024,
       sourceType: "module",

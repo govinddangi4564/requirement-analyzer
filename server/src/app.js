@@ -9,8 +9,30 @@ import { createRequestLogger } from "./middleware/requestLogger.js";
 import { createAuthRouter } from "./routes/auth.js";
 import { createAnalysesRouter } from "./routes/analyses.js";
 import { createProjectsRouter } from "./routes/projects.js";
+import { createBacklogRouter } from "./routes/backlog.js";
+import { createProjectPricingRouter, createRateCardsRouter } from "./routes/pricing.js";
+import { createBrandingRouter, createProjectDocumentsRouter } from "./routes/documents.js";
+import { createDesignRouter } from "./routes/design.js";
+import { createQualityRouter } from "./routes/quality.js";
+import { createAssistantRouter } from "./routes/assistant.js";
+import { createMultiSourceRouter } from "./routes/multisource.js";
+import { createApprovalsRouter } from "./routes/approvals.js";
+import {
+  createApiKeysRouter,
+  createNotificationsRouter,
+  createWebhooksRouter,
+} from "./routes/notifications.js";
+import { createTemplatesRouter } from "./routes/templates.js";
+import { isFeatureEnabled } from "./config/featureFlags.js";
+import { createNotificationDispatcher } from "./services/notifications.js";
+import { Notification } from "./models/Notification.js";
+import { User } from "./models/User.js";
+import { WebhookDelivery, WebhookEndpoint } from "./models/Webhook.js";
 import { createAssetsRouter, createSignedDownloadHandler } from "./routes/assets.js";
 import { createProjectShareRouter, createPublicShareRouter } from "./routes/share.js";
+import { getFeatureFlags } from "./config/featureFlags.js";
+import { createMetricsCollector } from "./services/metrics.js";
+import { createErrorReporter } from "./services/errorReporting.js";
 import { AuditLog } from "./models/AuditLog.js";
 import { createStorageProviderFromEnv } from "./services/storage.js";
 import { getIntegrationStatus } from "./services/integrations.js";
@@ -51,8 +73,13 @@ export function createApp({
   corsOrigin = process.env.CORS_ORIGIN,
   loginThrottle,
   requestLogger,
+  metricsCollector,
+  errorReporter,
+  featureFlags,
 } = {}) {
   const app = express();
+  const metrics = metricsCollector || createMetricsCollector();
+  const reporter = errorReporter || createErrorReporter();
 
   app.set("etag", false);
   app.set("trust proxy", 1);
@@ -76,9 +103,30 @@ export function createApp({
   const authMiddleware = createAuthMiddleware({
     UserModel: models.User,
     WorkspaceModel: models.Workspace,
+    ApiKeyModel: models.ApiKey,
+    featureFlags,
   });
 
   const storageProvider = services.storageProvider || createStorageProviderFromEnv();
+
+  const defaultDispatcher = createNotificationDispatcher({
+    NotificationModel: models.Notification || Notification,
+    UserModel: models.User || User,
+    WebhookEndpointModel: models.WebhookEndpoint || WebhookEndpoint,
+    WebhookDeliveryModel: models.WebhookDelivery || WebhookDelivery,
+    sendEmailFn: services.sendEmailFn,
+    fetchFn: services.webhookFetchFn || services.fetchFn || fetch,
+    dnsLookup: services.dnsLookup,
+    env: services.notificationEnv || process.env,
+  });
+
+  const onNotificationEvent = (evt) => {
+    if (!isFeatureEnabled("FEATURE_NOTIFICATIONS", featureFlags)) return Promise.resolve(null);
+    const handler = services.onNotificationEvent || defaultDispatcher;
+    return Promise.resolve(handler(evt)).catch((err) => {
+      console.error("Notification dispatch warning:", err?.message || err);
+    });
+  };
 
   app.get("/api/health", (req, res) => {
     const dbStatus = services.getDbStatus
@@ -99,6 +147,7 @@ export function createApp({
       uptimeSeconds: Math.round(process.uptime()),
       timestamp: new Date().toISOString(),
       db: dbStatus,
+      latency: metrics.getSummary(),
     });
   });
 
@@ -129,6 +178,7 @@ export function createApp({
       AuditLogModel: models.AuditLog,
       UserModel: models.User,
       WorkspaceModel: models.Workspace,
+      AnalysisTemplateModel: models.AnalysisTemplate,
       analyzeFn: services.analyze,
       extractTextFn: services.extractText,
       authMiddleware,
@@ -138,6 +188,10 @@ export function createApp({
 
   app.get("/api/integrations/status", authMiddleware.requireAuth, (req, res) => {
     res.json(getIntegrationStatus(services.integrationEnv || process.env));
+  });
+
+  app.get("/api/features", (req, res) => {
+    res.json({ flags: getFeatureFlags(featureFlags) });
   });
 
   app.use(
@@ -150,12 +204,161 @@ export function createApp({
       ShareLinkModel: models.ShareLink,
       UserModel: models.User,
       WorkspaceModel: models.Workspace,
+      AnalysisTemplateModel: models.AnalysisTemplate,
       analyzeFn: services.analyze,
       extractTextFn: services.extractText,
       analyzeLimiter: limiters.analyzeLimiter,
       integrationEnv: services.integrationEnv,
       fetchFn: services.fetchFn,
+      onNotificationEvent,
+      metrics,
       authMiddleware,
+    })
+  );
+
+  app.use(
+    "/api/projects",
+    createBacklogRouter({
+      ProjectModel: models.Project,
+      ProjectVersionModel: models.ProjectVersion,
+      ProjectBacklogModel: models.ProjectBacklog,
+      AuditLogModel: models.AuditLog,
+      UserModel: models.User,
+      WorkspaceModel: models.Workspace,
+      generateBacklogFn: services.generateBacklog,
+      analyzeLimiter: limiters.analyzeLimiter,
+      metrics,
+      authMiddleware,
+      featureFlags,
+    })
+  );
+
+  app.use(
+    "/api/rate-cards",
+    createRateCardsRouter({
+      RateCardModel: models.RateCard,
+      AuditLogModel: models.AuditLog,
+      authMiddleware,
+      featureFlags,
+    })
+  );
+
+  app.use(
+    "/api/projects",
+    createProjectPricingRouter({
+      ProjectModel: models.Project,
+      ProjectVersionModel: models.ProjectVersion,
+      RateCardModel: models.RateCard,
+      ProjectPricingModel: models.ProjectPricing,
+      AuditLogModel: models.AuditLog,
+      authMiddleware,
+      featureFlags,
+    })
+  );
+
+  app.use(
+    "/api/workspace/branding",
+    createBrandingRouter({
+      WorkspaceModel: models.Workspace,
+      AuditLogModel: models.AuditLog,
+      storageProvider,
+      authMiddleware,
+      featureFlags,
+    })
+  );
+
+  app.use(
+    "/api/projects",
+    createProjectDocumentsRouter({
+      ProjectModel: models.Project,
+      ProjectVersionModel: models.ProjectVersion,
+      ProjectPricingModel: models.ProjectPricing,
+      ProjectDocumentModel: models.ProjectDocument,
+      WorkspaceModel: models.Workspace,
+      AuditLogModel: models.AuditLog,
+      UserModel: models.User,
+      storageProvider,
+      generateDocumentFn: services.generateDocument,
+      analyzeLimiter: limiters.analyzeLimiter,
+      metrics,
+      authMiddleware,
+      featureFlags,
+    })
+  );
+
+  app.use(
+    "/api/projects",
+    createDesignRouter({
+      ProjectModel: models.Project,
+      ProjectVersionModel: models.ProjectVersion,
+      ProjectDesignModel: models.ProjectDesign,
+      AuditLogModel: models.AuditLog,
+      UserModel: models.User,
+      WorkspaceModel: models.Workspace,
+      generateDesignFn: services.generateDesign,
+      analyzeLimiter: limiters.analyzeLimiter,
+      metrics,
+      authMiddleware,
+      featureFlags,
+    })
+  );
+
+  app.use(
+    "/api/projects",
+    createQualityRouter({
+      ProjectModel: models.Project,
+      ProjectVersionModel: models.ProjectVersion,
+      ProjectBacklogModel: models.ProjectBacklog,
+      ProjectQualityModel: models.ProjectQuality,
+      QualityDecisionModel: models.QualityFindingDecision,
+      AnalysisTemplateModel: models.AnalysisTemplate,
+      AuditLogModel: models.AuditLog,
+      UserModel: models.User,
+      WorkspaceModel: models.Workspace,
+      analyzeQualityFn: services.analyzeQuality,
+      analyzeLimiter: limiters.analyzeLimiter,
+      metrics,
+      authMiddleware,
+      featureFlags,
+    })
+  );
+
+  app.use(
+    "/api/projects",
+    createAssistantRouter({
+      ProjectModel: models.Project,
+      ProjectVersionModel: models.ProjectVersion,
+      ProjectPricingModel: models.ProjectPricing,
+      ProjectDocumentModel: models.ProjectDocument,
+      AssetModel: models.Asset,
+      AssistantThreadModel: models.AssistantThread,
+      AuditLogModel: models.AuditLog,
+      UserModel: models.User,
+      WorkspaceModel: models.Workspace,
+      askBriefFn: services.askBrief,
+      analyzeLimiter: limiters.analyzeLimiter,
+      metrics,
+      authMiddleware,
+      featureFlags,
+    })
+  );
+
+  app.use(
+    "/api/intake/sources",
+    createMultiSourceRouter({
+      AuditLogModel: models.AuditLog,
+      UserModel: models.User,
+      WorkspaceModel: models.Workspace,
+      storageProvider,
+      transcribeAudioFn: services.transcribeAudio,
+      extractImageFn: services.extractImage,
+      fetchWebsiteFn: services.fetchWebsite,
+      dnsLookup: services.dnsLookup,
+      fetchFn: services.fetchFn,
+      analyzeLimiter: limiters.analyzeLimiter,
+      metrics,
+      authMiddleware,
+      featureFlags,
     })
   );
 
@@ -183,12 +386,77 @@ export function createApp({
   );
 
   app.use(
+    "/api/projects",
+    createApprovalsRouter({
+      ProjectModel: models.Project,
+      ProjectVersionModel: models.ProjectVersion,
+      ProjectPricingModel: models.ProjectPricing,
+      RateCardModel: models.RateCard,
+      ApprovalRecordModel: models.ApprovalRecord,
+      ChangeRequestModel: models.ChangeRequest,
+      AuditLogModel: models.AuditLog,
+      onNotificationEvent,
+      authMiddleware,
+      featureFlags,
+    })
+  );
+
+  app.use(
     "/api/share",
     createPublicShareRouter({
       ShareLinkModel: models.ShareLink,
       ProjectModel: models.Project,
       ProjectVersionModel: models.ProjectVersion,
+      ApprovalRecordModel: models.ApprovalRecord,
       AuditLogModel: models.AuditLog,
+      onNotificationEvent,
+      featureFlags,
+    })
+  );
+
+  app.use(
+    "/api/notifications",
+    createNotificationsRouter({
+      NotificationModel: models.Notification,
+      UserModel: models.User,
+      authMiddleware,
+      featureFlags,
+      env: services.notificationEnv || process.env,
+    })
+  );
+
+  app.use(
+    "/api/api-keys",
+    createApiKeysRouter({
+      ApiKeyModel: models.ApiKey,
+      AuditLogModel: models.AuditLog,
+      authMiddleware,
+      featureFlags,
+    })
+  );
+
+  app.use(
+    "/api/webhooks",
+    createWebhooksRouter({
+      WebhookEndpointModel: models.WebhookEndpoint,
+      WebhookDeliveryModel: models.WebhookDelivery,
+      AuditLogModel: models.AuditLog,
+      fetchFn: services.webhookFetchFn || services.fetchFn || fetch,
+      dnsLookup: services.dnsLookup,
+      authMiddleware,
+      featureFlags,
+      env: services.notificationEnv || process.env,
+    })
+  );
+
+  app.use(
+    "/api/templates",
+    createTemplatesRouter({
+      AnalysisTemplateModel: models.AnalysisTemplate,
+      WorkspaceModel: models.Workspace,
+      AuditLogModel: models.AuditLog,
+      authMiddleware,
+      featureFlags,
     })
   );
 
@@ -227,7 +495,7 @@ export function createApp({
   });
 
   // eslint-disable-next-line no-unused-vars
-  app.use((err, req, res, next) => {
+  app.use(async (err, req, res, next) => {
     let status = err.status || err.statusCode || 500;
     let message = err.message;
 
@@ -254,6 +522,17 @@ export function createApp({
           error: err.message,
         })
       );
+      if (reporter.isEnabled()) {
+        try {
+          await reporter.captureException(err, {
+            requestId: req.requestId,
+            method: req.method,
+            path: req.originalUrl || req.url,
+          });
+        } catch {
+          // ignore telemetry transport failures
+        }
+      }
       message = "Something went wrong. Please try again.";
     }
 

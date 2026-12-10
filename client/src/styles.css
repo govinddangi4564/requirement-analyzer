@@ -239,3 +239,121 @@ input:focus, select:focus { outline: none; border-color: #4c759e; box-shadow: 0 
 .progress-fill { height: 100%; background: var(--navy); transition: width .3s ease; }
 .pii-warning { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .quota-note { position: relative; z-index: 1; margin: 12px 0 0; font-size: .76rem; color: #c8d9e7; }
+
+/* Round 2 Phase R1: Backlog, Charts & Kanban Board */
+.chart-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 18px; }
+.chart-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.chart-card { padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: #fbfcfe; }
+.chart-card h3 { margin: 0 0 10px; font-size: .88rem; color: var(--navy); }
+.chart-box { width: 100%; height: 220px; }
+.backlog-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--border); }
+.backlog-filters { display: grid; grid-template-columns: minmax(180px, 1.4fr) repeat(3, minmax(120px, 1fr)); gap: 10px; flex: 1; }
+.story-stack { display: grid; gap: 12px; margin-top: 12px; }
+.story-card { padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: #fcfdff; display: grid; gap: 8px; }
+.task-chip-row { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 4px; }
+.kanban-board { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 12px; align-items: flex-start; }
+.kanban-column { flex: 0 0 280px; border: 1px solid var(--border); border-radius: 10px; background: #f8fafc; padding: 12px; display: grid; gap: 10px; }
+.kanban-col-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: .84rem; color: var(--navy); }
+.kanban-cards { display: grid; gap: 10px; min-height: 80px; }
+.kanban-card { padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: #fff; display: grid; gap: 6px; cursor: grab; box-shadow: 0 1px 2px rgba(23,32,51,.04); }
+.kanban-card:active { cursor: grabbing; }
+@media (max-width:900px) { .chart-grid, .chart-grid-2, .backlog-filters { grid-template-columns: 1fr; } }
+
+/* Round 2 Phase R4: Mermaid diagrams & accessible dark theme */
+.mermaid-canvas { overflow: auto; border: 1px solid var(--border); border-radius: 8px; padding: 16px; background: var(--surface); min-height: 220px; }
+.quality-summary-row { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 14px; margin-top: 14px; }
+@media (max-width:720px) { .quality-summary-row { grid-template-columns: 1fr; } }
+.assistant-messages { display: grid; gap: 10px; max-height: 360px; overflow-y: auto; margin-bottom: 14px; padding-right: 4px; }
+.assistant-msg { padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--canvas); }
+.assistant-user { background: var(--blue-soft); }
+.citation-btn { cursor: pointer; border: 1px solid var(--border); }
+.assistant-form { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
+.notif-wrap { position: relative; }
+.notif-bell-btn { position: relative; gap: 6px; }
+.notif-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--danger); color: #fff; font-size: .7rem; font-weight: 800; }
+.notif-popover { position: absolute; right: 0; top: calc(100% + 8px); width: min(360px, 90vw); max-height: 460px; overflow-y: auto; z-index: 40; box-shadow: 0 14px 30px rgba(0, 0, 0, 0.16); padding: 16px; }
+.notif-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.notif-item { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--canvas); }
+.notif-item.is-unread { border-left: 3px solid var(--navy); background: var(--blue-soft); }
+[data-theme="dark"] {
+  --canvas: #0f172a;
+  --surface: #1e293b;
+  --ink: #f1f5f9;
+  --muted: #94a3b8;
+  --navy: #60a5fa;
+  --navy-dark: #3b82f6;
+  --blue-soft: #1e3a5f;
+  --border: #334155;
+  --danger: #f87171;
+}
+[data-theme="dark"] input,
+[data-theme="dark"] select,
+[data-theme="dark"] textarea {
+  background: #0f172a;
+  color: #f1f5f9;
+  border-color: #475569;
+}
+[data-theme="dark"] button,
+[data-theme="dark"] .button {
+  background: #1e293b;
+  color: #f1f5f9;
+  border-color: #475569;
+}
+[data-theme="dark"] button.primary,
+[data-theme="dark"] .primary-link {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #fff;
+}
+[data-theme="dark"] th {
+  background: #0f172a;
+  color: #cbd5e1;
+}
+[data-theme="dark"] .story-card,
+[data-theme="dark"] .kanban-card,
+[data-theme="dark"] .chart-card,
+[data-theme="dark"] .suggestion-card,
+[data-theme="dark"] .clarification-card,
+[data-theme="dark"] .phase-detail,
+[data-theme="dark"] .context-panel,
+[data-theme="dark"] .message-preview-box,
+[data-theme="dark"] .kpi-tile {
+  background: #0f172a;
+  color: #f1f5f9;
+}
+[data-theme="dark"] .kanban-column {
+  background: #1e293b;
+}
+[data-theme="dark"] td:first-child,
+[data-theme="dark"] label,
+[data-theme="dark"] .nav-link,
+[data-theme="dark"] .result li,
+[data-theme="dark"] .result-heading h2 {
+  color: #e2e8f0;
+}
+[data-theme="dark"] .notif-badge {
+  background: #b91c1c;
+  color: #fff;
+}
+[data-theme="dark"] .badge {
+  background: #1e3a5f;
+  color: #dbeafe;
+}
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--navy);
+  outline-offset: 2px;
+}
+.chart-fallback {
+  margin-top: 8px;
+}
+.chart-fallback summary {
+  cursor: pointer;
+  font-size: 0.8rem;
+  color: var(--muted);
+}

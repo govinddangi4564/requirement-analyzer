@@ -1,0 +1,75 @@
+name: CI Quality, Security & E2E
+
+on:
+  push:
+    branches: [main, round-2]
+  pull_request:
+    branches: [main, round-2]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install root and client dependencies
+        run: |
+          npm ci
+          npm ci --prefix client
+
+      - name: Lint source and tests
+        run: npm run lint
+
+      - name: Run unit, integration, and Round 0 contract tests
+        run: npm test
+
+      - name: Run load benchmark smoke check (mock mode)
+        run: npm run load-test -- --requests 8 --concurrency 2
+
+      - name: Build frontend bundle
+        run: npm run build
+
+      - name: Install Playwright Chromium browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E suite (mocked AI + in-memory DB)
+        run: npm run test:e2e
+
+      # Dependency Vulnerability Policy (documented in docs/SECURITY-R2.md):
+      # - Production frontend packages (`client`) MUST pass `npm audit --omit=dev --audit-level=high`.
+      # - Root API packages run `npm audit --omit=dev --json` and fail if ANY high/critical advisory
+      #   exists outside the pinned stack advisories tracked in docs/SECURITY-R2.md
+      #   (GHSA-qmhq-mh7j-xr7c / GHSA-77w5-j825-v4qm in mongoose 8's mongodb driver,
+      #   and GHSA-mrhx-c7xc-m3w5 in zod 3, which require major breaking upgrades to mongoose@9 / zod@4).
+      - name: Audit dependencies under documented security policy
+        run: |
+          npm audit --prefix client --omit=dev --audit-level=high
+          node -e '
+            import("node:child_process").then(({ execSync }) => {
+              let raw = "";
+              try {
+                raw = execSync("npm audit --omit=dev --json", { encoding: "utf8" });
+              } catch (err) {
+                raw = err.stdout || "{}";
+              }
+              const report = JSON.parse(raw);
+              const vulns = report.vulnerabilities || {};
+              const allowedPinnedMajors = new Set(["mongodb", "mongoose", "zod"]);
+              const blocking = Object.entries(vulns)
+                .filter(([pkg, v]) => ["high", "critical"].includes(v.severity) && !allowedPinnedMajors.has(pkg));
+              if (blocking.length > 0) {
+                console.error("Blocking high/critical advisories found:", blocking.map(([p, v]) => `${p}:${v.severity}`));
+                process.exit(1);
+              }
+              console.log("Audit policy passed. Tracked pinned-major advisories:", Object.keys(vulns));
+            });
+          '

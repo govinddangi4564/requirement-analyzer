@@ -3,7 +3,18 @@ import { User } from "../models/User.js";
 import { Workspace } from "../models/Workspace.js";
 import { httpError } from "../utils/httpError.js";
 
-export const ANALYSIS_AUDIT_ACTIONS = ["analysis.create", "version.create", "version.reanalyse"];
+export const ANALYSIS_AUDIT_ACTIONS = [
+  "analysis.create",
+  "version.create",
+  "version.reanalyse",
+  "backlog.generate",
+  "document.generate",
+  "design.generate",
+  "quality.analyze",
+  "assistant.ask",
+  "multisource.audio",
+  "multisource.image",
+];
 
 export function getStartOfUtcDay(now = new Date()) {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0));

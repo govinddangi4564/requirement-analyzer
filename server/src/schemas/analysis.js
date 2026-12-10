@@ -11,6 +11,11 @@ const PRIORITY_ALIASES = new Map([
   ["wont", "Won't"],
 ]);
 
+export function normalizePriority(value) {
+  if (typeof value !== "string") return value;
+  return PRIORITY_ALIASES.get(value.trim().toLowerCase()) ?? value;
+}
+
 export const FeatureSchema = z.object({
   name: z.string().min(1),
   priority: z

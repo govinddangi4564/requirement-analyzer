@@ -53,3 +53,23 @@ flowchart TB
 - **Zero-Disk Assets**: `StorageProvider` supports AWS S3/R2 (pure Node SigV4), Cloudinary, and in-memory signed URLs. Disallows SVGs/executables, enforces MIME + extension + magic-byte checks, sanitizes filenames, and forces `Content-Disposition: attachment` + `X-Content-Type-Options: nosniff` + `Content-Security-Policy: sandbox` on downloads.
 - **Exports**: Serverless `toMarkdown`, `toPdfBuffer` (`pdfkit`), `toDocxBuffer` (`docx`), and `toCsv`.
 - **Client Share Links**: Public `/api/share/:token` uses SHA-256 hashed tokens, optional expiry/password/revocation (`404`/`410`), strips internal comments, `sourceText`, and (unless enabled) risks/budget/AI suggestions, while letting clients submit answers to open clarifications.
+
+
+---
+
+## Round 2 Additive Subsystems (`R1`–`R11`)
+
+```mermaid
+flowchart LR
+  Shell["React Shell (Light/Dark + FeatureFlagsContext)"] --> Tabs["Lazy Project Tabs: Backlog, Pricing, Documents, Design (Mermaid), Quality, Approvals, Assistant"]
+  Shell --> Settings["/settings: Rate Cards, Branding, API Keys & Webhooks, Templates & Defaults"]
+  Shell --> Bell["NotificationBell (In-App + Escape Shortcut)"]
+  API["Express + Feature Flags + API-Key/JWT Auth"] --> R1to5["Planning Suite: backlog.js, pricing.js, documents.js, design.js, quality.js"]
+  API --> R6to10["Intelligence & Ops: assistant.js, multisource.js + ssrf.js, approvals.js, notifications.js, templates.js"]
+  API --> Telemetry["Observability: metrics.js (p50/p95), requestLogger.js, errorReporting.js (Sentry DSN)"]
+```
+
+- **Feature Gate Layer (`config/featureFlags.js`)**: `GET /api/features` synchronizes UI entry points while `requireFeature(flag)` returns HTTP `404` on disabled backend routes.
+- **Deterministic Financials & Documents (`services/pricing.js`, `services/documents.js`)**: All scenario totals (`lean_mvp`, `standard`, `premium`) compute in integer minor units (`rateMinor * effort`) from workspace `RateCard` rates; SOW/Proposal/SRS exports pull pricing and milestone schedules programmatically rather than trusting LLM arithmetic.
+- **Safety Boundaries (`services/ssrf.js`, `models/ApprovalRecord.js`, `services/notifications.js`)**: Outbound fetches (Multi-Source website import and Webhooks) resolve DNS and enforce CIDR blocklists + manual redirect verification. Approved baseline briefs throw `409` on in-place edits; `ApprovalRecord` blocks updates via Mongoose hooks; `ApiKey` secrets and `RefreshToken` values are stored solely as SHA-256 hashes.
+- **Telemetry & Container Runtime**: `server/src/services/metrics.js` logs structured `perf_metric` records and surfaces rolling p95 latencies on `/api/health`; `server/src/server.js` supports `SERVE_CLIENT_DIST=true` for single-container Docker Compose deployment alongside `mongo:7`.

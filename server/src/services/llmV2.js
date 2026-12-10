@@ -16,7 +16,16 @@ function languageInstruction(language = "English") {
   return `Client input may be in English, Hindi, or mixed Hinglish (Romanized Hindi + English). Understand all intent accurately and write all structured output fields in clear ${language}. Always copy "sourceQuote" verbatim word-for-word from the input text (even if the quote is in Hinglish/Hindi).`;
 }
 
-function buildDelimitedContext({ sourceText, mode, budget, project, previousVersion, answers, acceptedSuggestions }) {
+function buildDelimitedContext({
+  sourceText,
+  mode,
+  budget,
+  project,
+  previousVersion,
+  answers,
+  acceptedSuggestions,
+  templateContext,
+}) {
   const blocks = [];
   blocks.push(`MODE: ${mode}`);
 
@@ -54,6 +63,10 @@ function buildDelimitedContext({ sourceText, mode, budget, project, previousVers
 
   if (Array.isArray(acceptedSuggestions) && acceptedSuggestions.length > 0) {
     blocks.push(`ACCEPTED_SUGGESTED_FEATURES:\n<<<\n${JSON.stringify(acceptedSuggestions)}\n>>>`);
+  }
+
+  if (templateContext) {
+    blocks.push(`TEMPLATE_AND_WORKSPACE_GUIDANCE:\n<<<\n${JSON.stringify(templateContext)}\n>>>`);
   }
 
   blocks.push(`CLIENT_REQUIREMENTS:\n<<<\n${sourceText}\n>>>`);
@@ -225,6 +238,7 @@ export async function analyzeV2(sourceText, options = {}) {
     answers = [],
     acceptedSuggestions = [],
     language = "English",
+    templateContext = null,
     generate = geminiGenerate,
     onProgress = null,
     onTokenUsage = null,
@@ -246,6 +260,7 @@ export async function analyzeV2(sourceText, options = {}) {
     previousVersion,
     answers,
     acceptedSuggestions,
+    templateContext,
   });
 
   onProgress?.("extracting", "Extracting objectives, scope, and technical requirements...");

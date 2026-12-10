@@ -33,6 +33,7 @@ const shareLinkSchema = new mongoose.Schema(
     includeRisks: { type: Boolean, default: false },
     includeBudget: { type: Boolean, default: false },
     allowClarificationAnswers: { type: Boolean, default: true },
+    allowApproval: { type: Boolean, default: true },
     lastAccessedAt: { type: Date, default: null },
     accessCount: { type: Number, default: 0, min: 0 },
   },

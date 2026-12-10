@@ -1,5 +1,9 @@
+import { lazy, Suspense } from "react";
 import { Link, Route, Routes, useNavigate } from "react-router-dom";
 import { useAuth } from "./context/AuthContext.jsx";
+import { FeatureFlagsProvider, useFeatureFlags } from "./context/FeatureFlagsContext.jsx";
+import { ThemeProvider, useTheme } from "./context/ThemeContext.jsx";
+import NotificationBell from "./components/NotificationBell.jsx";
 import ProtectedRoute from "./components/ProtectedRoute.jsx";
 import HomePage from "./pages/HomePage.jsx";
 import AnalysisPage from "./pages/AnalysisPage.jsx";
@@ -9,8 +13,25 @@ import LoginPage from "./pages/LoginPage.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
 import ShareViewPage from "./pages/ShareViewPage.jsx";
 
+const SettingsPage = lazy(() => import("./pages/SettingsPage.jsx"));
+
+function ThemeToggle() {
+  const { theme, toggleTheme } = useTheme();
+  return (
+    <button
+      type="button"
+      className="button button-sm"
+      onClick={toggleTheme}
+      aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+    >
+      {theme === "dark" ? "Light mode" : "Dark mode"}
+    </button>
+  );
+}
+
 export default function App() {
   const { user, logout } = useAuth();
+  const { isEnabled } = useFeatureFlags();
   const navigate = useNavigate();
 
   async function handleLogout() {
@@ -19,7 +40,9 @@ export default function App() {
   }
 
   return (
-    <div className="app">
+    <ThemeProvider>
+    <FeatureFlagsProvider>
+      <div className="app">
       <a href="#main-content" className="skip-link">
         Skip to main content
       </a>
@@ -33,11 +56,14 @@ export default function App() {
             <nav className="primary-nav" aria-label="Primary">
               <Link className="nav-link" to="/">New Intake</Link>
               <Link className="nav-link" to="/projects">Projects</Link>
+              <Link className="nav-link" to="/settings">Settings</Link>
             </nav>
           )}
           <div className="header-right">
+            <ThemeToggle />
             {user ? (
               <div className="user-bar">
+                {isEnabled("FEATURE_NOTIFICATIONS") && <NotificationBell />}
                 <span className="header-label">
                   {user.workspaceName || "Workspace"} · <strong>{user.name}</strong>
                 </span>
@@ -92,9 +118,21 @@ export default function App() {
               </ProtectedRoute>
             }
           />
+          <Route
+            path="/settings"
+            element={
+              <ProtectedRoute>
+                <Suspense fallback={<div className="card">Loading settings...</div>}>
+                  <SettingsPage />
+                </Suspense>
+              </ProtectedRoute>
+            }
+          />
           <Route path="*" element={<p>Page not found.</p>} />
         </Routes>
       </main>
     </div>
+    </FeatureFlagsProvider>
+    </ThemeProvider>
   );
 }

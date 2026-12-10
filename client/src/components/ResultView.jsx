@@ -9,7 +9,9 @@ export default function ResultView({
   result,
   projectId = null,
   versionId = null,
+  sourceText = "",
   canEdit = false,
+  terminologyLabel = "phase",
   onVersionUpdated = null,
   onReanalysed = null,
 }) {
@@ -30,11 +32,12 @@ export default function ResultView({
         data={data}
         projectId={projectId}
         versionId={versionId}
+        sourceText={sourceText}
         canEdit={canEdit}
         onVersionUpdated={onVersionUpdated}
       />
       <TechStackSection data={data} />
-      <MilestonesSection data={data} />
+      <MilestonesSection data={data} terminologyLabel={terminologyLabel} />
       <GovernanceSection
         data={data}
         projectId={projectId}

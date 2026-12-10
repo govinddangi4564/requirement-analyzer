@@ -92,6 +92,17 @@ const projectSchema = new mongoose.Schema(
     },
     legacyAnalysisId: { type: mongoose.Schema.Types.ObjectId, ref: "Analysis", default: null },
     archivedAt: { type: Date, default: null },
+    baselineVersionId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "ProjectVersion",
+      default: null,
+    },
+    baselineVersionNumber: { type: Number, default: null },
+    approvalStatus: {
+      type: String,
+      enum: ["draft", "submitted", "approved", "changes_requested"],
+      default: "draft",
+    },
   },
   { timestamps: true }
 );

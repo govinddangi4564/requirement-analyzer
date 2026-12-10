@@ -18,6 +18,11 @@ import { AuditLog } from "../models/AuditLog.js";
 import { ShareLink } from "../models/ShareLink.js";
 import { User } from "../models/User.js";
 import { Workspace } from "../models/Workspace.js";
+import { AnalysisTemplate } from "../models/AnalysisTemplate.js";
+import {
+  buildTemplatePromptContext,
+  resolveAnalysisTemplate,
+} from "../services/templates.js";
 import { hasProjectAccess } from "../middleware/auth.js";
 import { recordAudit } from "../services/audit.js";
 import { enforceAnalysisQuota } from "../services/quota.js";
@@ -177,11 +182,14 @@ export function createProjectsRouter({
   ShareLinkModel = ShareLink,
   UserModel = User,
   WorkspaceModel = Workspace,
+  AnalysisTemplateModel = AnalysisTemplate,
   analyzeFn = analyzeV2,
   extractTextFn = extractText,
   analyzeLimiter = (req, res, next) => next(),
   integrationEnv = process.env,
   fetchFn = fetch,
+  onNotificationEvent = null,
+  metrics = null,
   authMiddleware,
 } = {}) {
   const router = Router();
@@ -377,6 +385,21 @@ export function createProjectsRouter({
         let tokenUsage = { promptTokens: 0, outputTokens: 0, totalTokens: 0 };
 
         if (hasInitialAnalysis && combinedSource) {
+          const [wsDoc, tplDoc] = await Promise.all([
+            WorkspaceModel.findById(req.workspaceId).lean(),
+            rawPayload.templateId
+              ? resolveAnalysisTemplate({
+                  templateId: rawPayload.templateId,
+                  workspaceId: req.workspaceId,
+                  AnalysisTemplateModel,
+                })
+              : Promise.resolve(null),
+          ]);
+          const wsSettings = wsDoc?.settings || {};
+          const templateContext = buildTemplatePromptContext(tplDoc, wsSettings);
+          const outputLanguage = rawPayload.language || wsSettings.outputLanguage || "English";
+
+          const analysisStartedAt = Date.now();
           const rawResult = await analyzeFn(combinedSource.sourceText, {
             mode: "new_project",
             budget: validatedBudget,
@@ -385,12 +408,18 @@ export function createProjectsRouter({
               clientName: project.clientName,
               targetDeadline: project.targetDeadline,
             },
+            ...(outputLanguage !== "English" ? { language: outputLanguage } : {}),
+            ...(templateContext ? { templateContext } : {}),
             onProgress: (stage, message) => {
               if (streamMode) sendSseEvent(res, "progress", { stage, message });
             },
             onTokenUsage: (u) => {
               if (u) tokenUsage = u;
             },
+          });
+          metrics?.recordTiming("analysis", Date.now() - analysisStartedAt, {
+            mode: "new_project",
+            workspaceId: String(req.workspaceId),
           });
           const result = ensureBudgetClarification(rawResult, validatedBudget);
 
@@ -437,6 +466,15 @@ export function createProjectsRouter({
             resourceId: createdVersion._id,
             req,
             metadata: { mode: "new_project", versionNumber: 1, tokenUsage },
+          });
+
+          onNotificationEvent?.({
+            workspaceId: req.workspaceId,
+            projectId: project._id,
+            userId: req.auth.userId,
+            type: "analysis.finished",
+            title: `Analysis complete for ${project.name} (v1)`,
+            payload: { versionNumber: 1, mode: "new_project" },
           });
         }
 
@@ -544,17 +582,38 @@ export function createProjectsRouter({
         const nextVersionNumber = (previousVersion?.versionNumber || 0) + 1;
         let tokenUsage = { promptTokens: 0, outputTokens: 0, totalTokens: 0 };
 
+        const [wsDoc, tplDoc] = await Promise.all([
+          WorkspaceModel.findById(req.workspaceId).lean(),
+          req.body?.templateId
+            ? resolveAnalysisTemplate({
+                templateId: req.body.templateId,
+                workspaceId: req.workspaceId,
+                AnalysisTemplateModel,
+              })
+            : Promise.resolve(null),
+        ]);
+        const wsSettings = wsDoc?.settings || {};
+        const templateContext = buildTemplatePromptContext(tplDoc, wsSettings);
+        const outputLanguage = req.body?.language || wsSettings.outputLanguage || "English";
+
+        const analysisStartedAt = Date.now();
         const rawResult = await analyzeFn(sourceText, {
           mode: "change_request",
           budget: project.budget,
           project,
           previousVersion,
+          ...(outputLanguage !== "English" ? { language: outputLanguage } : {}),
+          ...(templateContext ? { templateContext } : {}),
           onProgress: (stage, message) => {
             if (streamMode) sendSseEvent(res, "progress", { stage, message });
           },
           onTokenUsage: (u) => {
             if (u) tokenUsage = u;
           },
+        });
+        metrics?.recordTiming("analysis", Date.now() - analysisStartedAt, {
+          mode: "change_request",
+          workspaceId: String(req.workspaceId),
         });
 
         const result = ensureBudgetClarification(rawResult, project.budget);
@@ -601,6 +660,15 @@ export function createProjectsRouter({
           resourceId: version._id,
           req,
           metadata: { mode: "change_request", versionNumber: nextVersionNumber, tokenUsage },
+        });
+
+        onNotificationEvent?.({
+          workspaceId: req.workspaceId,
+          projectId: project._id,
+          userId: req.auth.userId,
+          type: "analysis.finished",
+          title: `Change request v${nextVersionNumber} ready for ${project.name}`,
+          payload: { versionNumber: nextVersionNumber, mode: "change_request" },
         });
 
         const responseBody = {
@@ -1318,6 +1386,18 @@ export function createProjectsRouter({
         if (!version) {
           return next(httpError(404, "Version not found."));
         }
+        if (
+          project.approvalStatus === "approved" &&
+          project.baselineVersionId &&
+          String(project.baselineVersionId) === String(version._id)
+        ) {
+          return next(
+            httpError(
+              409,
+              "This version is approved and locked as baseline. Create a new version or change request instead."
+            )
+          );
+        }
 
         const suggested = version.result?.features?.suggested;
         if (!Array.isArray(suggested)) {
@@ -1391,6 +1471,18 @@ export function createProjectsRouter({
 
         if (!version) {
           return next(httpError(404, "Version not found."));
+        }
+        if (
+          project.approvalStatus === "approved" &&
+          project.baselineVersionId &&
+          String(project.baselineVersionId) === String(version._id)
+        ) {
+          return next(
+            httpError(
+              409,
+              "This version is approved and locked as baseline. Create a new version or change request instead."
+            )
+          );
         }
 
         const updatedResult = structuredClone(version.result || {});

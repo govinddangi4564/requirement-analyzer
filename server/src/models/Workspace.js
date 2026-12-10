@@ -25,6 +25,17 @@ const workspaceSchema = new mongoose.Schema(
         enum: ["INR", "USD", "EUR", "GBP"],
         default: "INR",
       },
+      defaultContingencyPercent: { type: Number, min: 0, max: 100, default: 15 },
+      preferredStack: { type: [String], default: [] },
+      outputLanguage: { type: String, enum: ["English", "Hindi"], default: "English" },
+      terminologyLabel: { type: String, enum: ["phase", "sprint"], default: "phase" },
+      branding: {
+        companyName: { type: String, trim: true, maxlength: 140, default: "" },
+        primaryColor: { type: String, trim: true, maxlength: 20, default: "#173b67" },
+        footerText: { type: String, trim: true, maxlength: 300, default: "" },
+        logoStorageKey: { type: String, default: "" },
+        logoMimeType: { type: String, default: "" },
+      },
     },
   },
   { timestamps: true }

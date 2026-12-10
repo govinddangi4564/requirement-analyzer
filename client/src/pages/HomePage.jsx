@@ -7,9 +7,12 @@ import {
   listAnalyses,
   listProjects,
   listProjectVersions,
+  listTemplates,
   runChangeRequestAnalysis,
 } from "../api.js";
 import { useAuth } from "../context/AuthContext.jsx";
+import { useFeatureFlags } from "../context/FeatureFlagsContext.jsx";
+import MultiSourcePanel from "../components/MultiSourcePanel.jsx";
 import { scanAndRedactPII } from "../utils/piiScan.js";
 
 const STAGE_PROGRESS = {
@@ -46,6 +49,7 @@ function extractOpenClarifications(version) {
 export default function HomePage() {
   const navigate = useNavigate();
   const { canEdit } = useAuth();
+  const { isEnabled } = useFeatureFlags();
 
   // Intake flow mode: "" (step 1) | "new" | "existing"
   const [flow, setFlow] = useState("");
@@ -78,6 +82,12 @@ export default function HomePage() {
   const [changeSummary, setChangeSummary] = useState("");
   const [files, setFiles] = useState([]);
   const [redactPii, setRedactPii] = useState(false);
+
+  // R10 Templates & customization
+  const [templates, setTemplates] = useState([]);
+  const [templateId, setTemplateId] = useState("");
+  const [language, setLanguage] = useState("");
+  const [workspaceCustomization, setWorkspaceCustomization] = useState(null);
 
   const [loading, setLoading] = useState(false);
   const [liveStage, setLiveStage] = useState({
@@ -112,10 +122,24 @@ export default function HomePage() {
         if (!cancelled) setQuota(q);
       })
       .catch(() => {});
+    if (isEnabled("FEATURE_TEMPLATES")) {
+      listTemplates()
+        .then((res) => {
+          if (cancelled) return;
+          setTemplates(res.templates || []);
+          if (res.customization) {
+            setWorkspaceCustomization(res.customization);
+            if (res.customization.defaultCurrency) {
+              setCurrency((prev) => (prev === "INR" ? res.customization.defaultCurrency : prev));
+            }
+          }
+        })
+        .catch(() => {});
+    }
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isEnabled]);
 
   useEffect(() => {
     if (flow !== "existing") return undefined;
@@ -239,6 +263,8 @@ export default function HomePage() {
         text: text.trim(),
         files,
         redactPii,
+        templateId,
+        language,
         onProgress: (prog) => setLiveStage(prog),
       });
       navigate(`/projects/${created.id}?tab=brief`);
@@ -268,6 +294,8 @@ export default function HomePage() {
         changeSummary: changeSummary.trim() || "Change request analysis",
         files,
         redactPii,
+        templateId,
+        language,
         onProgress: (prog) => setLiveStage(prog),
       });
       navigate(`/projects/${selectedProjectId}?tab=brief`);
@@ -549,6 +577,49 @@ export default function HomePage() {
 
                 {newSubStep === "source" && (
                   <div className="wizard-section">
+                    {isEnabled("FEATURE_TEMPLATES") && (
+                      <div className="form-grid-2" style={{ marginBottom: "0.75rem" }}>
+                        <div className="form-field">
+                          <label htmlFor="new-analysis-template">Analysis template (optional)</label>
+                          <select
+                            id="new-analysis-template"
+                            value={templateId}
+                            onChange={(e) => setTemplateId(e.target.value)}
+                            disabled={loading}
+                          >
+                            <option value="">Default (no template)</option>
+                            {templates.map((t) => (
+                              <option key={t.id} value={t.id}>
+                                {t.name} ({t.projectType})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="form-field">
+                          <label htmlFor="new-analysis-language">Output language</label>
+                          <select
+                            id="new-analysis-language"
+                            value={language}
+                            onChange={(e) => setLanguage(e.target.value)}
+                            disabled={loading}
+                          >
+                            <option value="">
+                              Workspace default ({workspaceCustomization?.outputLanguage || "English"})
+                            </option>
+                            <option value="English">English</option>
+                            <option value="Hindi">Hindi</option>
+                          </select>
+                        </div>
+                      </div>
+                    )}
+                    {isEnabled("FEATURE_MULTISOURCE") && (
+                      <MultiSourcePanel
+                        disabled={loading}
+                        onAppendBundledText={(bundled) =>
+                          setText((prev) => (prev.trim() ? `${prev.trim()}\n\n${bundled}` : bundled))
+                        }
+                      />
+                    )}
                     <label htmlFor="requirements">Client conversation or requirement notes</label>
                     <textarea
                       id="requirements"
@@ -811,6 +882,49 @@ export default function HomePage() {
 
                 {selectedProject && (
                   <div className="wizard-section">
+                    {isEnabled("FEATURE_TEMPLATES") && (
+                      <div className="form-grid-2" style={{ marginBottom: "0.75rem" }}>
+                        <div className="form-field">
+                          <label htmlFor="existing-analysis-template">Analysis template (optional)</label>
+                          <select
+                            id="existing-analysis-template"
+                            value={templateId}
+                            onChange={(e) => setTemplateId(e.target.value)}
+                            disabled={loading}
+                          >
+                            <option value="">Default (no template)</option>
+                            {templates.map((t) => (
+                              <option key={t.id} value={t.id}>
+                                {t.name} ({t.projectType})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="form-field">
+                          <label htmlFor="existing-analysis-language">Output language</label>
+                          <select
+                            id="existing-analysis-language"
+                            value={language}
+                            onChange={(e) => setLanguage(e.target.value)}
+                            disabled={loading}
+                          >
+                            <option value="">
+                              Workspace default ({workspaceCustomization?.outputLanguage || "English"})
+                            </option>
+                            <option value="English">English</option>
+                            <option value="Hindi">Hindi</option>
+                          </select>
+                        </div>
+                      </div>
+                    )}
+                    {isEnabled("FEATURE_MULTISOURCE") && (
+                      <MultiSourcePanel
+                        disabled={loading}
+                        onAppendBundledText={(bundled) =>
+                          setText((prev) => (prev.trim() ? `${prev.trim()}\n\n${bundled}` : bundled))
+                        }
+                      />
+                    )}
                     <label htmlFor="change-request-text">
                       What feature or change do you want?
                     </label>

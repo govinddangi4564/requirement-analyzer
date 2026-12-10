@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { answerSharedClarification, fetchSharedBrief } from "../api.js";
+import { answerSharedClarification, fetchSharedBrief, submitSharedApproval } from "../api.js";
+import { useFeatureFlags } from "../context/FeatureFlagsContext.jsx";
 import ResultView from "../components/ResultView.jsx";
 
 export default function ShareViewPage() {
   const { token } = useParams();
+  const { isEnabled } = useFeatureFlags();
   const [payload, setPayload] = useState(null);
   const [password, setPassword] = useState("");
   const [verifiedPassword, setVerifiedPassword] = useState("");
@@ -16,6 +18,13 @@ export default function ShareViewPage() {
   const [draftAnswers, setDraftAnswers] = useState({});
   const [submittingId, setSubmittingId] = useState("");
   const [feedback, setFeedback] = useState("");
+
+  // R8 client approval state
+  const [approvalName, setApprovalName] = useState("");
+  const [approvalEmail, setApprovalEmail] = useState("");
+  const [approvalNotes, setApprovalNotes] = useState("");
+  const [approvalBusy, setApprovalBusy] = useState(false);
+  const [approvalResult, setApprovalResult] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -80,6 +89,26 @@ export default function ShareViewPage() {
       setError(err.message);
     } finally {
       setSubmittingId("");
+    }
+  }
+
+  async function handleClientApproval(decision) {
+    setError("");
+    setApprovalBusy(true);
+    try {
+      const res = await submitSharedApproval(token, {
+        reviewerName: approvalName,
+        reviewerEmail: approvalEmail,
+        decision,
+        notes: approvalNotes,
+        password: verifiedPassword,
+      });
+      setApprovalResult(res.approval);
+      if (res.payload) setPayload(res.payload);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setApprovalBusy(false);
     }
   }
 
@@ -206,6 +235,85 @@ export default function ShareViewPage() {
       )}
 
       <ResultView result={payload.result} canEdit={false} />
+
+      {isEnabled("FEATURE_APPROVALS") && payload.permissions?.allowApproval !== false && (
+        <section className="card share-clarify-card no-print" aria-label="Client brief approval">
+          <h2>Client Review &amp; Approval (Version v{payload.version.versionNumber})</h2>
+          <p className="warning-banner">
+            <strong>Notice:</strong> Submitting below creates an auditable{" "}
+            <strong>approval record only, not a legal e-signature</strong>.
+          </p>
+
+          {approvalResult ? (
+            <div className="answer-box" role="status">
+              Recorded <strong>{approvalResult.status.replace("_", " ")}</strong> by{" "}
+              {approvalResult.reviewerName} for v{approvalResult.versionNumber} at{" "}
+              {new Date(approvalResult.createdAt).toLocaleString()}.
+            </div>
+          ) : (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleClientApproval("approved");
+              }}
+              className="auth-form"
+            >
+              <div className="form-grid-3">
+                <div className="form-field">
+                  <label htmlFor="app-name">Your full name</label>
+                  <input
+                    id="app-name"
+                    type="text"
+                    required
+                    value={approvalName}
+                    onChange={(e) => setApprovalName(e.target.value)}
+                    placeholder="Alex Morgan"
+                  />
+                </div>
+                <div className="form-field">
+                  <label htmlFor="app-email">Your email</label>
+                  <input
+                    id="app-email"
+                    type="email"
+                    required
+                    value={approvalEmail}
+                    onChange={(e) => setApprovalEmail(e.target.value)}
+                    placeholder="alex@client.com"
+                  />
+                </div>
+                <div className="form-field">
+                  <label htmlFor="app-notes">Comments (optional)</label>
+                  <input
+                    id="app-notes"
+                    type="text"
+                    value={approvalNotes}
+                    onChange={(e) => setApprovalNotes(e.target.value)}
+                    placeholder="Notes or requested changes..."
+                  />
+                </div>
+              </div>
+              {error && <p className="error" role="alert">{error}</p>}
+              <div className="actions">
+                <button
+                  type="submit"
+                  className="primary"
+                  disabled={approvalBusy || !approvalName.trim() || !approvalEmail.trim()}
+                >
+                  Approve brief
+                </button>
+                <button
+                  type="button"
+                  className="button"
+                  disabled={approvalBusy || !approvalName.trim() || !approvalEmail.trim()}
+                  onClick={() => handleClientApproval("changes_requested")}
+                >
+                  Request changes
+                </button>
+              </div>
+            </form>
+          )}
+        </section>
+      )}
     </div>
   );
 }

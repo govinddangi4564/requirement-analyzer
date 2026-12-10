@@ -1,0 +1,36 @@
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+    ports:
+      - "3001:3001"
+    environment:
+      PORT: "3001"
+      NODE_ENV: "development"
+      SERVE_CLIENT_DIST: "true"
+      MONGODB_URI: "mongodb://mongo:27017/requirement_analyzer"
+      JWT_SECRET: "${JWT_SECRET:-local-docker-dev-jwt-secret-change-in-production}"
+      ASSET_SIGNING_SECRET: "${ASSET_SIGNING_SECRET:-local-docker-dev-asset-signing-secret}"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      GEMINI_MODEL: "${GEMINI_MODEL:-gemini-2.5-flash}"
+      CORS_ORIGIN: "http://localhost:3001"
+      APP_BASE_URL: "http://localhost:3001"
+
+volumes:
+  mongo_data:

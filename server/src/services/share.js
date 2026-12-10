@@ -125,6 +125,7 @@ export function buildClientSharePayload({ project, version, shareLink }) {
     },
     permissions: {
       allowClarificationAnswers: shareLink.allowClarificationAnswers !== false,
+      allowApproval: shareLink.allowApproval !== false,
       includeRisks,
       includeBudget,
       includeInternal,

@@ -262,6 +262,8 @@ export function createProjectWithAnalysis({
   text,
   files = [],
   redactPii = false,
+  templateId = "",
+  language = "",
   onProgress = null,
 }) {
   if (files && files.length > 0) {
@@ -275,6 +277,8 @@ export function createProjectWithAnalysis({
         budget,
         targetDeadline: targetDeadline || null,
         redactPii,
+        ...(templateId ? { templateId } : {}),
+        ...(language ? { language } : {}),
         initialAnalysis: { text },
       })
     );
@@ -296,6 +300,8 @@ export function createProjectWithAnalysis({
         budget,
         targetDeadline: targetDeadline || null,
         redactPii,
+        ...(templateId ? { templateId } : {}),
+        ...(language ? { language } : {}),
         initialAnalysis: { text },
       }),
     },
@@ -305,13 +311,23 @@ export function createProjectWithAnalysis({
 
 export function runChangeRequestAnalysis(
   projectId,
-  { text, changeSummary, files = [], redactPii = false, onProgress = null }
+  {
+    text,
+    changeSummary,
+    files = [],
+    redactPii = false,
+    templateId = "",
+    language = "",
+    onProgress = null,
+  }
 ) {
   if (files && files.length > 0) {
     const body = new FormData();
     if (text) body.append("text", text);
     if (changeSummary) body.append("changeSummary", changeSummary);
     if (redactPii) body.append("redactPii", "true");
+    if (templateId) body.append("templateId", templateId);
+    if (language) body.append("language", language);
     for (const f of files) {
       body.append("files", f);
     }
@@ -327,7 +343,13 @@ export function runChangeRequestAnalysis(
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, changeSummary, redactPii }),
+      body: JSON.stringify({
+        text,
+        changeSummary,
+        redactPii,
+        ...(templateId ? { templateId } : {}),
+        ...(language ? { language } : {}),
+      }),
     },
     onProgress
   );
@@ -518,6 +540,476 @@ export function deleteVersionComment(projectId, versionId, commentId) {
     { method: "DELETE" }
   );
 }
+
+// --- Round 2 Helpers ---
+
+export function getFeatureFlags() {
+  return apiRequest("/features", {}, { skipRefresh: true });
+}
+
+export function getVersionBacklog(projectId, versionId) {
+  return apiRequest(
+    `/projects/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}/backlog`
+  );
+}
+
+export function generateVersionBacklog(projectId, versionId, payload = {}) {
+  return apiRequest(
+    `/projects/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}/backlog/generate`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export function updateBacklogStory(projectId, versionId, storyId, updates) {
+  return apiRequest(
+    `/projects/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}/backlog/stories/${encodeURIComponent(storyId)}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(updates),
+    }
+  );
+}
+
+export function reorderBacklogStories(projectId, versionId, payload) {
+  return apiRequest(
+    `/projects/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}/backlog/reorder`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export function backlogExportUrl(projectId, versionId, ext = "csv", format = "jira") {
+  const qs = ext === "csv" ? `?format=${encodeURIComponent(format)}` : "";
+  return `${BASE}/projects/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}/backlog/export.${ext}${qs}`;
+}
+
+// --- Round 2 Phase R2: Rate Cards & Pricing ---
+
+export function listRateCards() {
+  return apiRequest("/rate-cards");
+}
+
+export function createRateCard(payload) {
+  return apiRequest("/rate-cards", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateRateCard(rateId, payload) {
+  return apiRequest(`/rate-cards/${encodeURIComponent(rateId)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteRateCard(rateId) {
+  return apiRequest(`/rate-cards/${encodeURIComponent(rateId)}`, {
+    method: "DELETE",
+  });
+}
+
+export function getVersionPricing(projectId, versionId) {
+  return apiRequest(
+    `/projects/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}/pricing`
+  );
+}
+
+export function calculateVersionPricing(projectId, versionId, payload = {}) {
+  return apiRequest(
+    `/projects/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}/pricing/calculate`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export function updateVersionPricing(projectId, versionId, payload) {
+  return apiRequest(
+    `/projects/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}/pricing`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+// --- Round 2 Phase R3: Documents & Workspace Branding ---
+
+export function getWorkspaceBranding() {
+  return apiRequest("/workspace/branding");
+}
+
+export function updateWorkspaceBranding(payload) {
+  return apiRequest("/workspace/branding", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function uploadWorkspaceLogo(file) {
+  const formData = new FormData();
+  formData.append("logo", file);
+  return apiRequest("/workspace/branding/logo", {
+    method: "POST",
+    body: formData,
+  });
+}
+
+export function listProjectDocuments(projectId, versionId) {
+  return apiRequest(
+    `/projects/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}/documents`
+  );
+}
+
+export function generateProjectDocumentApi(projectId, versionId, payload) {
+  return apiRequest(
+    `/projects/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}/documents/generate`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export function saveDocumentRevision(projectId, versionId, docId, payload) {
+  return apiRequest(
+    `/projects/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}/documents/${encodeURIComponent(docId)}`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export function documentExportUrl(projectId, versionId, docId, ext = "pdf") {
+  return `${BASE}/projects/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}/documents/${encodeURIComponent(docId)}/export.${ext}`;
+}
+
+// --- Round 2 Phase R4: Design & Mermaid Diagrams ---
+
+export function getVersionDesign(projectId, versionId) {
+  return apiRequest(
+    `/projects/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}/design`
+  );
+}
+
+export function generateVersionDesign(projectId, versionId, payload = {}) {
+  return apiRequest(
+    `/projects/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}/design/generate`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export function updateVersionDesign(projectId, versionId, payload) {
+  return apiRequest(
+    `/projects/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}/design`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+// --- Round 2 Phase R5: Requirement Quality Engine ---
+
+export function getVersionQuality(projectId, versionId) {
+  return apiRequest(
+    `/projects/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}/quality`
+  );
+}
+
+export function analyzeVersionQuality(projectId, versionId, payload = {}) {
+  return apiRequest(
+    `/projects/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}/quality/analyze`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export function updateQualityFindingDecision(projectId, versionId, findingKey, payload) {
+  return apiRequest(
+    `/projects/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}/quality/findings/${encodeURIComponent(findingKey)}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+// --- Round 2 Phase R6: Ask the Brief Assistant ---
+
+export function getAssistantThread(projectId) {
+  return apiRequest(`/projects/${encodeURIComponent(projectId)}/assistant`);
+}
+
+export function askBriefQuestion(projectId, { versionId, question, language = "English" }) {
+  return apiRequest(`/projects/${encodeURIComponent(projectId)}/assistant/ask`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ versionId, question, language }),
+  });
+}
+
+export function addAssistantClarification(projectId, payload) {
+  return apiRequest(`/projects/${encodeURIComponent(projectId)}/assistant/add-clarification`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function clearAssistantThread(projectId) {
+  return apiRequest(`/projects/${encodeURIComponent(projectId)}/assistant`, {
+    method: "DELETE",
+  });
+}
+
+// --- Round 2 Phase R7: Multi-Source Intake ---
+
+export function transcribeAudioSource(file) {
+  const formData = new FormData();
+  formData.append("audio", file);
+  return apiRequest("/intake/sources/audio", {
+    method: "POST",
+    body: formData,
+  });
+}
+
+export function deleteAudioSource(storageKey) {
+  return apiRequest("/intake/sources/audio", {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ storageKey }),
+  });
+}
+
+export function extractImageSource(file) {
+  const formData = new FormData();
+  formData.append("image", file);
+  return apiRequest("/intake/sources/image", {
+    method: "POST",
+    body: formData,
+  });
+}
+
+export function parseEmailSource({ file, rawEmail }) {
+  if (file) {
+    const formData = new FormData();
+    formData.append("file", file);
+    return apiRequest("/intake/sources/email", {
+      method: "POST",
+      body: formData,
+    });
+  }
+  return apiRequest("/intake/sources/email", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ rawEmail }),
+  });
+}
+
+export function fetchWebsiteSource(url) {
+  return apiRequest("/intake/sources/url", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url }),
+  });
+}
+
+export function bundleMultiSourcesApi(sources) {
+  return apiRequest("/intake/sources/bundle", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ sources }),
+  });
+}
+
+// --- Round 2 Phase R8: Client Approvals & Change Control ---
+
+export function getProjectApprovals(projectId) {
+  return apiRequest(`/projects/${encodeURIComponent(projectId)}/approvals`);
+}
+
+export function submitVersionForReview(projectId, versionId, notes = "") {
+  return apiRequest(
+    `/projects/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}/submit-review`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ notes }),
+    }
+  );
+}
+
+export function createProjectChangeRequest(projectId, payload) {
+  return apiRequest(`/projects/${encodeURIComponent(projectId)}/change-requests`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function decideChangeRequest(projectId, crId, status) {
+  return apiRequest(
+    `/projects/${encodeURIComponent(projectId)}/change-requests/${encodeURIComponent(crId)}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    }
+  );
+}
+
+export async function submitSharedApproval(
+  token,
+  { reviewerName, reviewerEmail, decision, notes = "", password = "" }
+) {
+  const headers = { "Content-Type": "application/json" };
+  if (password) headers["x-share-password"] = password;
+  const res = await fetch(`${BASE}/share/${encodeURIComponent(token)}/approve`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ reviewerName, reviewerEmail, decision, notes }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `Request failed (${res.status})`);
+  }
+  return data;
+}
+
+// --- Round 2 Phase R9: Notifications, API Keys & Webhooks ---
+
+export function getNotifications() {
+  return apiRequest("/notifications");
+}
+
+export function markNotificationRead(notifId) {
+  return apiRequest(`/notifications/${encodeURIComponent(notifId)}/read`, {
+    method: "PATCH",
+  });
+}
+
+export function markAllNotificationsRead() {
+  return apiRequest("/notifications/read-all", { method: "POST" });
+}
+
+export function updateNotificationPreferences(prefs) {
+  return apiRequest("/notifications/preferences", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(prefs),
+  });
+}
+
+export function listApiKeys() {
+  return apiRequest("/api-keys");
+}
+
+export function createApiKey(payload) {
+  return apiRequest("/api-keys", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function revokeApiKey(keyId) {
+  return apiRequest(`/api-keys/${encodeURIComponent(keyId)}`, {
+    method: "DELETE",
+  });
+}
+
+export function listWebhooks() {
+  return apiRequest("/webhooks");
+}
+
+export function createWebhook(payload) {
+  return apiRequest("/webhooks", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function testWebhook(webhookId) {
+  return apiRequest(`/webhooks/${encodeURIComponent(webhookId)}/test`, {
+    method: "POST",
+  });
+}
+
+export function deleteWebhook(webhookId) {
+  return apiRequest(`/webhooks/${encodeURIComponent(webhookId)}`, {
+    method: "DELETE",
+  });
+}
+
+// --- Round 2 Phase R10: Analysis Templates & Workspace Customization ---
+
+export function listTemplates() {
+  return apiRequest("/templates");
+}
+
+export function createTemplate(payload) {
+  return apiRequest("/templates", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function importTemplateJson(payload) {
+  return apiRequest("/templates/import", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function templateExportUrl(templateId) {
+  return `/api/templates/${encodeURIComponent(templateId)}/export`;
+}
+
+export function deleteTemplate(templateId) {
+  return apiRequest(`/templates/${encodeURIComponent(templateId)}`, {
+    method: "DELETE",
+  });
+}
+
+export function updateWorkspaceCustomization(payload) {
+  return apiRequest("/templates/customization", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
 
 
 

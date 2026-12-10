@@ -1,7 +1,10 @@
-export default function MilestonesSection({ data }) {
+export default function MilestonesSection({ data, terminologyLabel = "phase" }) {
   const { phases, assumedTeam, totalDurationDays, totalEffortPersonDays, frontendSummary } =
     data.milestones;
   const maxSpan = Math.max(1, totalDurationDays || 1);
+  const unitLower = terminologyLabel === "sprint" ? "sprint" : "phase";
+  const unitCap = terminologyLabel === "sprint" ? "Sprint" : "Phase";
+  const prefix = terminologyLabel === "sprint" ? "S" : "P";
 
   return (
     <section className="result-section milestones-section">
@@ -39,10 +42,10 @@ export default function MilestonesSection({ data }) {
       )}
 
       {phases.length === 0 ? (
-        <p className="muted">No delivery phases generated.</p>
+        <p className="muted">No delivery {unitLower}s generated.</p>
       ) : (
         <>
-          <div className="gantt-board" aria-label="Milestone timeline">
+          <div className="gantt-board" aria-label={`Milestone ${unitLower} timeline`}>
             {phases.map((phase) => {
               const start = Number(phase.startDay || 0);
               const dur = Number(phase.durationDays || 0);
@@ -52,7 +55,11 @@ export default function MilestonesSection({ data }) {
               return (
                 <div key={phase.order} className="gantt-row">
                   <div className="gantt-label">
-                    <span className="code-id">P{phase.order}</span> {phase.name}
+                    <span className="code-id">
+                      {prefix}
+                      {phase.order}
+                    </span>{" "}
+                    {phase.name}
                     {hasBlockers && (
                       <span className="blocker-tag" title="Depends on client input">
                         Client input needed
@@ -80,7 +87,7 @@ export default function MilestonesSection({ data }) {
                 <summary>
                   <span>
                     <strong>
-                      {phase.order}. {phase.name}
+                      {unitCap} {phase.order}: {phase.name}
                     </strong>{" "}
                     — {phase.durationDays} days (Day {phase.startDay} → {phase.endDay})
                   </span>

@@ -144,7 +144,7 @@ function applyUpdate(doc, update = {}) {
   doc.updatedAt = new Date();
 }
 
-export function createMemoryModel(initialDocs = []) {
+export function createMemoryModel(initialDocs = [], { immutable = false } = {}) {
   const docs = initialDocs.map((d) => ({
     _id: d._id || new mongoose.Types.ObjectId(),
     createdAt: d.createdAt || new Date(),
@@ -248,12 +248,14 @@ export function createMemoryModel(initialDocs = []) {
       };
     },
     async updateOne(query, update) {
+      if (immutable) throw new Error("Approval records are immutable and cannot be modified.");
       const found = docs.find((d) => matchesQuery(d, query));
       if (!found) return { matchedCount: 0, modifiedCount: 0 };
       applyUpdate(found, update);
       return { matchedCount: 1, modifiedCount: 1 };
     },
     async updateMany(query, update) {
+      if (immutable) throw new Error("Approval records are immutable and cannot be modified.");
       let count = 0;
       for (const doc of docs) {
         if (matchesQuery(doc, query)) {
@@ -264,6 +266,7 @@ export function createMemoryModel(initialDocs = []) {
       return { matchedCount: count, modifiedCount: count };
     },
     async findOneAndUpdate(query, update, options = {}) {
+      if (immutable) throw new Error("Approval records are immutable and cannot be modified.");
       const found = docs.find((d) => matchesQuery(d, query));
       if (!found) return null;
       const before = cloneValue(found);
@@ -302,6 +305,21 @@ export function createMemoryModels() {
     RefreshToken: createMemoryModel(),
     Project: createMemoryModel(),
     ProjectVersion: createMemoryModel(),
+    ProjectBacklog: createMemoryModel(),
+    RateCard: createMemoryModel(),
+    ProjectPricing: createMemoryModel(),
+    ProjectDocument: createMemoryModel(),
+    ProjectDesign: createMemoryModel(),
+    ProjectQuality: createMemoryModel(),
+    QualityFindingDecision: createMemoryModel(),
+    AssistantThread: createMemoryModel(),
+    ApprovalRecord: createMemoryModel([], { immutable: true }),
+    ChangeRequest: createMemoryModel(),
+    Notification: createMemoryModel(),
+    ApiKey: createMemoryModel(),
+    WebhookEndpoint: createMemoryModel(),
+    WebhookDelivery: createMemoryModel(),
+    AnalysisTemplate: createMemoryModel(),
     Asset: createMemoryModel(),
     AuditLog: createMemoryModel(),
     ShareLink: createMemoryModel(),

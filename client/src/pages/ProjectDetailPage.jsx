@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   archiveProject,
@@ -9,11 +9,13 @@ import {
   getProjectActivity,
   getProjectVersion,
   listProjectVersions,
+  listTemplates,
   pushVersionToIntegration,
   updateProject,
   versionExportUrl,
 } from "../api.js";
 import { useAuth } from "../context/AuthContext.jsx";
+import { useFeatureFlags } from "../context/FeatureFlagsContext.jsx";
 import ResultView from "../components/ResultView.jsx";
 import ClarificationsPanel from "../components/ClarificationsPanel.jsx";
 import AssetsPanel from "../components/AssetsPanel.jsx";
@@ -22,7 +24,15 @@ import SharePanel from "../components/SharePanel.jsx";
 import CommentsPanel from "../components/CommentsPanel.jsx";
 import { normalizeResultForDisplay } from "../utils/normalizeResult.js";
 
-const TABS = [
+const BacklogTab = lazy(() => import("../components/BacklogTab.jsx"));
+const PricingTab = lazy(() => import("../components/PricingTab.jsx"));
+const DocumentsTab = lazy(() => import("../components/DocumentsTab.jsx"));
+const DesignTab = lazy(() => import("../components/DesignTab.jsx"));
+const QualityTab = lazy(() => import("../components/QualityTab.jsx"));
+const ApprovalsTab = lazy(() => import("../components/ApprovalsTab.jsx"));
+const AssistantPanel = lazy(() => import("../components/AssistantPanel.jsx"));
+
+const BASE_TABS = [
   { id: "overview", label: "Overview" },
   { id: "brief", label: "Brief" },
   { id: "versions", label: "Versions" },
@@ -36,6 +46,35 @@ export default function ProjectDetailPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { canEdit, canDelete } = useAuth();
+  const { isEnabled } = useFeatureFlags();
+
+  const visibleTabs = useMemo(() => {
+    const extra = [];
+    if (isEnabled("FEATURE_BACKLOG")) {
+      extra.push({ id: "backlog", label: "Backlog" });
+    }
+    if (isEnabled("FEATURE_PRICING")) {
+      extra.push({ id: "pricing", label: "Pricing" });
+    }
+    if (isEnabled("FEATURE_PROPOSAL")) {
+      extra.push({ id: "documents", label: "Documents" });
+    }
+    if (isEnabled("FEATURE_DIAGRAMS")) {
+      extra.push({ id: "design", label: "Design" });
+    }
+    if (isEnabled("FEATURE_QUALITY")) {
+      extra.push({ id: "quality", label: "Quality" });
+    }
+    if (isEnabled("FEATURE_APPROVALS")) {
+      extra.push({ id: "approvals", label: "Approvals & Changes" });
+    }
+    return [
+      BASE_TABS[0],
+      BASE_TABS[1],
+      ...extra,
+      ...BASE_TABS.slice(2),
+    ];
+  }, [isEnabled]);
 
   const [activeTab, setActiveTab] = useState(searchParams.get("tab") || "overview");
   const [project, setProject] = useState(null);
@@ -51,8 +90,10 @@ export default function ProjectDetailPage() {
   const [editingMeta, setEditingMeta] = useState(false);
   const [editingBrief, setEditingBrief] = useState(false);
   const [showSharePanel, setShowSharePanel] = useState(false);
+  const [showAssistant, setShowAssistant] = useState(false);
   const [integrations, setIntegrations] = useState({ jira: false, trello: false, notion: false, linear: false });
   const [integrationMsg, setIntegrationMsg] = useState("");
+  const [terminologyLabel, setTerminologyLabel] = useState("phase");
   const [metaForm, setMetaForm] = useState({ name: "", clientName: "", status: "active" });
 
   const loadData = useCallback(async () => {
@@ -83,8 +124,9 @@ export default function ProjectDetailPage() {
       listProjectVersions(id),
       getProjectActivity(id),
       getIntegrationsStatus().catch(() => ({ jira: false, trello: false, notion: false, linear: false })),
+      isEnabled("FEATURE_TEMPLATES") ? listTemplates().catch(() => null) : Promise.resolve(null),
     ])
-      .then(([projData, versionList, actList, intStatus]) => {
+      .then(([projData, versionList, actList, intStatus, tplData]) => {
         if (cancelled) return;
         setProject(projData);
         setMetaForm({
@@ -96,6 +138,9 @@ export default function ProjectDetailPage() {
         setSelectedVersion(projData.currentVersion || null);
         setActivity(actList);
         setIntegrations(intStatus);
+        if (tplData?.customization?.terminologyLabel) {
+          setTerminologyLabel(tplData.customization.terminologyLabel);
+        }
         if (versionList.length >= 2) {
           setDiffTo(versionList[0].id);
           setDiffFrom(versionList[1].id);
@@ -111,7 +156,7 @@ export default function ProjectDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, isEnabled]);
 
   async function handleInspectVersion(vid) {
     setError("");
@@ -233,6 +278,15 @@ export default function ProjectDetailPage() {
           ← All projects
         </Link>
         <div className="actions">
+          {isEnabled("FEATURE_ASSISTANT") && (
+            <button
+              type="button"
+              className={`button ${showAssistant ? "primary-link" : ""}`}
+              onClick={() => setShowAssistant((v) => !v)}
+            >
+              {showAssistant ? "Hide assistant" : "Ask the brief"}
+            </button>
+          )}
           <button
             type="button"
             className="button"
@@ -280,6 +334,20 @@ export default function ProjectDetailPage() {
         </div>
       )}
 
+      {showAssistant && isEnabled("FEATURE_ASSISTANT") && (
+        <div className="no-print">
+          <Suspense fallback={<div className="card">Loading brief assistant...</div>}>
+            <AssistantPanel
+              projectId={project.id}
+              version={activeVersion}
+              canEdit={canEdit}
+              onNavigateTab={(tab) => setActiveTab(tab)}
+              onClarificationAdded={loadData}
+            />
+          </Suspense>
+        </div>
+      )}
+
       {openBlocking.length > 0 && (
         <div className="blocking-banner no-print" role="status">
           <div>
@@ -302,7 +370,7 @@ export default function ProjectDetailPage() {
       )}
 
       <div className="tab-bar no-print" role="tablist" aria-label="Project sections">
-        {TABS.map((tab) => (
+        {visibleTabs.map((tab) => (
           <button
             key={tab.id}
             type="button"
@@ -525,7 +593,9 @@ export default function ProjectDetailPage() {
                     result={selectedVersion.result}
                     projectId={project.id}
                     versionId={selectedVersion.id}
+                    sourceText={selectedVersion.sourceText || ""}
                     canEdit={canEdit}
+                    terminologyLabel={terminologyLabel}
                     onVersionUpdated={handleVersionUpdate}
                     onReanalysed={handleReanalysedResponse}
                   />
@@ -718,6 +788,126 @@ export default function ProjectDetailPage() {
             )}
           </div>
         </div>
+      )}
+
+      {activeTab === "backlog" && isEnabled("FEATURE_BACKLOG") && (
+        <Suspense
+          fallback={
+            <div className="card">
+              <div className="loading-state">
+                <div className="loading-dot" />
+                <span>Loading backlog tab...</span>
+              </div>
+            </div>
+          }
+        >
+          <BacklogTab
+            projectId={project.id}
+            version={activeVersion}
+            normalizedBrief={normalizedBrief}
+            canEdit={canEdit}
+            terminologyLabel={terminologyLabel}
+          />
+        </Suspense>
+      )}
+
+      {activeTab === "pricing" && isEnabled("FEATURE_PRICING") && (
+        <Suspense
+          fallback={
+            <div className="card">
+              <div className="loading-state">
+                <div className="loading-dot" />
+                <span>Loading pricing tab...</span>
+              </div>
+            </div>
+          }
+        >
+          <PricingTab
+            projectId={project.id}
+            projectCurrency={project.budget?.currency || "INR"}
+            version={activeVersion}
+            canEdit={canEdit}
+          />
+        </Suspense>
+      )}
+
+      {activeTab === "documents" && isEnabled("FEATURE_PROPOSAL") && (
+        <Suspense
+          fallback={
+            <div className="card">
+              <div className="loading-state">
+                <div className="loading-dot" />
+                <span>Loading documents tab...</span>
+              </div>
+            </div>
+          }
+        >
+          <DocumentsTab
+            projectId={project.id}
+            version={activeVersion}
+            canEdit={canEdit}
+          />
+        </Suspense>
+      )}
+
+      {activeTab === "design" && isEnabled("FEATURE_DIAGRAMS") && (
+        <Suspense
+          fallback={
+            <div className="card">
+              <div className="loading-state">
+                <div className="loading-dot" />
+                <span>Loading design tab...</span>
+              </div>
+            </div>
+          }
+        >
+          <DesignTab
+            projectId={project.id}
+            version={activeVersion}
+            canEdit={canEdit}
+          />
+        </Suspense>
+      )}
+
+      {activeTab === "quality" && isEnabled("FEATURE_QUALITY") && (
+        <Suspense
+          fallback={
+            <div className="card">
+              <div className="loading-state">
+                <div className="loading-dot" />
+                <span>Loading quality tab...</span>
+              </div>
+            </div>
+          }
+        >
+          <QualityTab
+            projectId={project.id}
+            version={activeVersion}
+            canEdit={canEdit}
+          />
+        </Suspense>
+      )}
+
+      {activeTab === "approvals" && isEnabled("FEATURE_APPROVALS") && (
+        <Suspense
+          fallback={
+            <div className="card">
+              <div className="loading-state">
+                <div className="loading-dot" />
+                <span>Loading approvals tab...</span>
+              </div>
+            </div>
+          }
+        >
+          <ApprovalsTab
+            projectId={project.id}
+            activeVersion={activeVersion}
+            versions={versions}
+            canEdit={canEdit}
+            canDecideCr={canDelete}
+            onRefresh={loadData}
+          />
+        </Suspense>
       )}
     </div>
   );

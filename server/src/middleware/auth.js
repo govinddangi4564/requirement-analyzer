@@ -1,5 +1,8 @@
 import { User } from "../models/User.js";
 import { Workspace } from "../models/Workspace.js";
+import { ApiKey } from "../models/ApiKey.js";
+import { isFeatureEnabled } from "../config/featureFlags.js";
+import { hashApiKey } from "../services/notifications.js";
 import { ACCESS_COOKIE_NAME, toPublicUser, verifyAccessToken } from "../services/auth.js";
 import { httpError } from "../utils/httpError.js";
 
@@ -8,6 +11,14 @@ function extractBearer(req) {
   if (typeof authHeader !== "string") return "";
   const [scheme, token] = authHeader.split(" ");
   if (scheme?.toLowerCase() === "bearer" && token) return token.trim();
+  return "";
+}
+
+function extractApiKey(req) {
+  const explicit = req.headers?.["x-api-key"];
+  if (typeof explicit === "string" && explicit.trim()) return explicit.trim();
+  const bearer = extractBearer(req);
+  if (bearer && bearer.startsWith("ra_live_")) return bearer;
   return "";
 }
 
@@ -40,9 +51,69 @@ export function hasProjectAccess(auth, project) {
   return false;
 }
 
-export function createAuthMiddleware({ UserModel = User, WorkspaceModel = Workspace } = {}) {
+export function createAuthMiddleware({
+  UserModel = User,
+  WorkspaceModel = Workspace,
+  ApiKeyModel = ApiKey,
+  featureFlags,
+} = {}) {
   async function requireAuth(req, res, next) {
     try {
+      const apiKeyRaw = extractApiKey(req);
+      if (apiKeyRaw) {
+        if (!isFeatureEnabled("FEATURE_NOTIFICATIONS", featureFlags)) {
+          return next(httpError(401, "API key authentication is not enabled."));
+        }
+        const keyDoc = await ApiKeyModel.findOne({ keyHash: hashApiKey(apiKeyRaw) }).lean();
+        if (!keyDoc || keyDoc.revokedAt) {
+          return next(httpError(401, "Invalid or revoked API key."));
+        }
+        if (keyDoc.expiresAt && new Date(keyDoc.expiresAt).getTime() <= Date.now()) {
+          return next(httpError(401, "API key has expired."));
+        }
+
+        const isWriteMethod = !["GET", "HEAD", "OPTIONS"].includes(req.method.toUpperCase());
+        const scopes = Array.isArray(keyDoc.scopes) ? keyDoc.scopes : [];
+        if (isWriteMethod && !scopes.includes("write")) {
+          return next(httpError(403, "API key lacks write scope."));
+        }
+        if (!isWriteMethod && !scopes.includes("read") && !scopes.includes("write")) {
+          return next(httpError(403, "API key lacks read scope."));
+        }
+
+        const workspace = await WorkspaceModel.findById(keyDoc.workspaceId).lean();
+        if (!workspace) {
+          return next(httpError(401, "Workspace not found."));
+        }
+
+        await ApiKeyModel.updateOne(
+          { _id: keyDoc._id },
+          { $set: { lastUsedAt: new Date() } }
+        );
+
+        req.auth = {
+          userId: String(keyDoc.createdBy),
+          workspaceId: String(keyDoc.workspaceId),
+          workspaceName: workspace.name,
+          role: keyDoc.role || "analyst",
+          email: "",
+          name: `API Key (${keyDoc.name})`,
+          assignedProjectIds: [],
+          isApiKey: true,
+          apiKeyId: String(keyDoc._id),
+          apiKeyScopes: scopes,
+          user: {
+            id: String(keyDoc.createdBy),
+            name: `API Key (${keyDoc.name})`,
+            email: "",
+            role: keyDoc.role || "analyst",
+            workspaceId: String(keyDoc.workspaceId),
+            workspaceName: workspace.name,
+          },
+        };
+        return next();
+      }
+
       const token = req.cookies?.[ACCESS_COOKIE_NAME] || extractBearer(req);
       if (!token) {
         return next(httpError(401, "Authentication required."));

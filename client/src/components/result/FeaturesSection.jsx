@@ -1,6 +1,21 @@
 import { useState } from "react";
 import { updateSuggestionDecision } from "../../api.js";
 
+function resolveQuoteSource(sourceText, quote) {
+  if (!sourceText || !quote) return "";
+  const norm = (v) => String(v || "").toLowerCase().replace(/\s+/g, " ").trim();
+  const target = norm(quote);
+  if (!target) return "";
+  const blockRx = /\[SOURCE:\s*([^\]]+)\]([\s\S]*?)\[\/SOURCE\]/g;
+  let match;
+  while ((match = blockRx.exec(sourceText)) !== null) {
+    if (norm(match[2]).includes(target)) {
+      return match[1].trim();
+    }
+  }
+  return "";
+}
+
 function priorityClass(priority) {
   const slug = String(priority || "")
     .trim()
@@ -14,6 +29,7 @@ export default function FeaturesSection({
   data,
   projectId,
   versionId,
+  sourceText = "",
   canEdit,
   onVersionUpdated,
 }) {
@@ -122,6 +138,10 @@ export default function FeaturesSection({
                     </td>
                     <td className="source-quote">
                       <span>“{feature.sourceQuote}”</span>
+                      {(() => {
+                        const src = resolveQuoteSource(sourceText, feature.sourceQuote);
+                        return src ? <div className="small-note">From: {src}</div> : null;
+                      })()}
                     </td>
                   </tr>
                 ))}

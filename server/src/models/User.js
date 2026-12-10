@@ -34,6 +34,13 @@ const userSchema = new mongoose.Schema(
     isActive: { type: Boolean, default: true },
     dailyAnalysisQuota: { type: Number, default: null, min: 1 },
     lastLoginAt: { type: Date, default: null },
+    notificationPreferences: {
+      emailOnClarification: { type: Boolean, default: true },
+      emailOnApproval: { type: Boolean, default: true },
+      emailOnAnalysis: { type: Boolean, default: true },
+      emailOnQuota: { type: Boolean, default: true },
+      unsubscribedNonCritical: { type: Boolean, default: false },
+    },
   },
   { timestamps: true }
 );

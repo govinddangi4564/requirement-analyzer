@@ -201,3 +201,62 @@ All endpoints require authentication via session cookies (`ra_access_token`) unl
 - Keep `JWT_SECRET`, `GEMINI_API_KEY`, `MONGODB_URI`, and storage secrets in environment variables only.
 - Client text, existing project context, and clarification answers are delimited inside `<<< >>>` prompt blocks to mitigate prompt injection.
 - Uploaded assets exclude executable binaries and `image/svg+xml` and are always downloaded with `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, and `Content-Security-Policy: sandbox`.
+
+
+---
+
+## Round 2 Enhancements
+
+Round 2 (`round-2` branch) adds ten feature-flagged enterprise modules (`R1`–`R10`) plus CI, Playwright E2E, containerization, performance telemetry, security hardening, and optional Sentry error reporting (`R11`), while keeping every Round 1 endpoint and UI workflow contract intact.
+
+### Round 2 Capabilities
+
+| Flag | Feature Area | Summary |
+| --- | --- | --- |
+| `FEATURE_BACKLOG` | **Backlog Generator (`R1`)** | Multi-call parallel Gemini generation of Epics → User Stories → Tasks mapped to milestone phases, interactive Epic list + Phase Kanban board, story editor, Recharts distribution charts, and Jira/Trello/Linear CSV & Markdown exports. |
+| `FEATURE_PRICING` | **Cost & Pricing Engine (`R2`)** | Workspace role rate cards (Settings), integer minor-unit cost math in code, Lean MVP / Standard / Premium scenario comparisons, budget fit gap analysis, editable 100%-validated payment schedules, and Recharts cost charts (explicitly labelled estimates). |
+| `FEATURE_PROPOSAL` | **Proposal, SOW & SRS (`R3`)** | Versioned section-by-section editor for Proposal, SOW, and SRS documents combining AI prose with deterministic numbers pulled from R2 pricing & milestone schedules, workspace branding (logo/color/footer), legal review placeholders, and PDF/DOCX/MD exports. |
+| `FEATURE_DIAGRAMS` | **Architecture & Data Design (`R4`)** | Structured AI JSON converted in code to Mermaid diagrams (`architecture`, `er`, `sequence`), API endpoint inventory, and DB entity tables; client-side theme-aware Mermaid rendering with zoom, copy, SVG download, and raw table fallback on parse errors. |
+| `FEATURE_QUALITY` | **Requirement Quality Engine (`R5`)** | Deterministic vague-term ambiguity detection (`VAGUE_TERMS`), conflict/duplicate scan, reproducible project-type completeness scoring, requirement → feature → phase → backlog → test-case traceability matrix, persistent Resolve/Ignore decisions, and AI test-case suggestions. |
+| `FEATURE_ASSISTANT` | **"Ask the brief" Assistant (`R6`)** | Strictly brief-grounded Q&A sidebar with clickable section citations, out-of-scope detection with one-click clarification creation, quota tracking, and persistent per-user/project thread history. |
+| `FEATURE_MULTISOURCE` | **Multi-Source Intake (`R7`)** | Pre-analysis extraction from audio recordings (`.mp3`/`.wav`/`.m4a`/`.webm` via `StorageProvider`), whiteboard/wireframe images, `.eml`/thread email parsing, and SSRF-hardened website summarization merged into labelled `[SOURCE: ...]` bundles preserving verbatim quote attribution. |
+| `FEATURE_APPROVALS` | **Client Approval & Change Control (`R8`)** | Draft → client review submission, append-only immutable `ApprovalRecord` ledger (`isImmutable: true`) via share links (labelled as an approval record, not a legal e-signature), baseline version locking (`409` on in-place edits), and Change Request scope/time/cost impact tracking. |
+| `FEATURE_NOTIFICATIONS` | **Notifications, API Keys & Webhooks (`R9`)** | In-app notification bell with keyboard (`Escape`) dismissal and unread badge, env-gated SMTP/Resend email alerts with user preferences, SHA-256 hashed scoped (`read`/`write`) API keys, HMAC-SHA256 signed webhooks, SSRF-checked delivery, and serverless cron retry endpoint. |
+| `FEATURE_TEMPLATES` | **Templates & Workspace Customization (`R10`)** | 7 built-in project templates plus custom template CRUD and validated JSON import/export; workspace defaults for currency, contingency %, preferred tech stack, English/Hindi output language, and `phase` vs `sprint` terminology. |
+
+### Round 2 Environment Variables
+
+All flags default to `true` when unset; set any `FEATURE_*` variable to `false` to disable both its UI entry points and backend API routes (`404`).
+
+| Variable | Default / Notes |
+| --- | --- |
+| `FEATURE_BACKLOG` .. `FEATURE_TEMPLATES` | `true` — Toggle individual Round 2 capabilities cleanly (`FEATURE_BACKLOG`, `FEATURE_PRICING`, `FEATURE_PROPOSAL`, `FEATURE_DIAGRAMS`, `FEATURE_QUALITY`, `FEATURE_ASSISTANT`, `FEATURE_MULTISOURCE`, `FEATURE_APPROVALS`, `FEATURE_NOTIFICATIONS`, `FEATURE_TEMPLATES`). |
+| `EMAIL_PROVIDER`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `RESEND_API_KEY` | Optional notification email transport (`smtp` or `resend`). Hidden in UI when unconfigured. |
+| `APP_BASE_URL` | `http://localhost:5173` — Base URL used in outgoing notification links. |
+| `CRON_SECRET` | Optional bearer secret authorizing `POST /api/webhooks/process-retries` scheduled webhook retries. |
+| `SENTRY_DSN`, `VITE_SENTRY_DSN` | Optional Sentry-compatible server and client error reporting DSNs (no-op unless configured). |
+| `SERVE_CLIENT_DIST` | `false` (`true` inside Docker) — Serves `client/dist` SPA assets alongside `/api/*` in standalone Node/Docker runs. |
+
+### Round 2 API Additions
+
+| Area | Method & Path | Description |
+| --- | --- | --- |
+| Features | `GET /api/features` | **Public.** Active feature-flag map for the client shell |
+| Backlog | `GET/POST /api/projects/:id/versions/:vid/backlog*`, `PATCH .../stories/:sid`, `GET .../export.(csv\|md)` | Generate, edit, reorder, and export epics/stories/tasks (`FEATURE_BACKLOG`) |
+| Pricing | `GET/POST/PATCH/DELETE /api/rate-cards*`, `GET/POST/PATCH /api/projects/:id/versions/:vid/pricing` | Manage workspace rate cards and minor-unit scenario estimates (`FEATURE_PRICING`) |
+| Documents | `GET/PATCH/POST /api/branding`, `GET/POST/PATCH .../documents*`, `GET .../export.(pdf\|docx\|md)` | Manage workspace branding and Proposal/SOW/SRS versions (`FEATURE_PROPOSAL`) |
+| Design | `GET/POST/PATCH /api/projects/:id/versions/:vid/design*` | Generate and edit Mermaid diagrams, API lists, and DB schemas (`FEATURE_DIAGRAMS`) |
+| Quality | `GET/POST .../quality*`, `PATCH .../quality/findings/:findingKey` | Run quality checks and persist finding Resolve/Ignore decisions (`FEATURE_QUALITY`) |
+| Assistant | `GET/POST/DELETE /api/projects/:id/assistant*`, `POST .../clarification` | Grounded Q&A thread management and clarification promotion (`FEATURE_ASSISTANT`) |
+| Multi-Source | `POST /api/intake/sources/(audio\|image\|email\|website\|bundle)`, `DELETE .../audio` | Transcribe/extract/bundle multi-source intake inputs (`FEATURE_MULTISOURCE`) |
+| Approvals | `GET/POST .../approvals*`, `.../change-requests*`, `POST /api/share/:token/approve` | Client approval ledger, baseline locking, and CR impact tracking (`FEATURE_APPROVALS`) |
+| Notifications | `GET/PATCH /api/notifications*`, `/api/api-keys*`, `/api/webhooks*`, `POST /api/webhooks/process-retries` | Notification bell, preferences, scoped API keys, HMAC webhooks (`FEATURE_NOTIFICATIONS`) |
+| Templates | `GET/POST/DELETE /api/templates*`, `POST /api/templates/import`, `PATCH /api/templates/customization` | Workspace defaults and analysis template catalog (`FEATURE_TEMPLATES`) |
+
+### Operations, E2E, Load Testing & Docker
+
+- **Playwright E2E (`npm run test:e2e`)**: Runs headless Chromium end-to-end tests (`e2e/round2.spec.js`) against `client/dist` served by `e2e/mock-server.mjs` with in-memory DB models and mocked AI responses. Run `npm run build` first.
+- **Load Benchmark (`npm run load-test`)**: Executes concurrent requests against `POST /api/projects/:id/analyses` and `POST /api/projects/:id/assistant/ask` (`--mode mock` self-contained or `--url <target>` against a running server), reporting p50/p95/p99 latency alongside Vercel 60s `maxDuration`, rate-limit, and daily quota boundaries. `/api/health` includes live in-memory rolling `latency` stats (`analysis` and `assistant`).
+- **Docker Compose**: Run `docker compose up --build` (uses [`Dockerfile`](Dockerfile) and [`docker-compose.yml`](docker-compose.yml) with `mongo:7` + Node 22 app serving both React SPA and Express API on `http://localhost:3001`).
+- **Serverless Webhook Retries**: Vercel functions terminate after sending HTTP responses. Initial webhook dispatch awaits delivery synchronously (bounded timeout); failed deliveries schedule `nextRetryAt` and are retried opportunistically or via Vercel Cron triggering `POST /api/webhooks/process-retries` with `Authorization: Bearer $CRON_SECRET`.
+- **Security Audit**: See [`docs/SECURITY-R2.md`](docs/SECURITY-R2.md) for the OWASP verification checklist and dependency audit policy enforced by [`.github/workflows/ci.yml`](.github/workflows/ci.yml).

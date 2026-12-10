@@ -4,8 +4,11 @@ import { z } from "zod";
 import { Project } from "../models/Project.js";
 import { ProjectVersion } from "../models/ProjectVersion.js";
 import { ShareLink } from "../models/ShareLink.js";
+import { ApprovalRecord } from "../models/ApprovalRecord.js";
 import { AuditLog } from "../models/AuditLog.js";
 import { hasProjectAccess } from "../middleware/auth.js";
+import { isFeatureEnabled } from "../config/featureFlags.js";
+import { hashReviewerIp } from "../services/approvals.js";
 import { recordAudit } from "../services/audit.js";
 import {
   buildClientSharePayload,
@@ -25,11 +28,19 @@ const CreateShareSchema = z.object({
   includeRisks: z.boolean().optional().default(false),
   includeBudget: z.boolean().optional().default(false),
   allowClarificationAnswers: z.boolean().optional().default(true),
+  allowApproval: z.boolean().optional().default(true),
 });
 
 const ClientClarificationAnswerSchema = z.object({
   answer: z.string().trim().min(1, "Please enter an answer.").max(4000),
   responderName: z.string().trim().max(120).optional().default("Client"),
+});
+
+const ClientApprovalSchema = z.object({
+  reviewerName: z.string().trim().min(1, "Your name is required.").max(140),
+  reviewerEmail: z.string().trim().email("A valid email address is required.").max(200),
+  decision: z.enum(["approved", "changes_requested"]),
+  notes: z.string().trim().max(2000).optional().default(""),
 });
 
 function summarizeShareLink(link) {
@@ -138,6 +149,7 @@ export function createProjectShareRouter({
           includeRisks: body.includeRisks,
           includeBudget: body.includeBudget,
           allowClarificationAnswers: body.allowClarificationAnswers,
+          allowApproval: body.allowApproval,
         });
 
         await recordAudit({
@@ -235,7 +247,10 @@ export function createPublicShareRouter({
   ShareLinkModel = ShareLink,
   ProjectModel = Project,
   ProjectVersionModel = ProjectVersion,
+  ApprovalRecordModel = ApprovalRecord,
   AuditLogModel = AuditLog,
+  onNotificationEvent = null,
+  featureFlags,
 } = {}) {
   const router = Router();
 
@@ -286,6 +301,17 @@ export function createPublicShareRouter({
         { _id: link._id },
         { $set: { lastAccessedAt: new Date() }, $inc: { accessCount: 1 } }
       );
+
+      if ((link.accessCount || 0) === 0) {
+        onNotificationEvent?.({
+          workspaceId: project.workspaceId,
+          projectId: project._id,
+          type: "share.opened",
+          title: `Shared client link opened for ${project.name}`,
+          message: `Client opened version v${version.versionNumber}.`,
+          payload: { versionNumber: version.versionNumber },
+        });
+      }
 
       return res.json(buildClientSharePayload({ project, version, shareLink: link }));
     } catch (error) {
@@ -369,7 +395,111 @@ export function createPublicShareRouter({
           },
         });
 
+        onNotificationEvent?.({
+          workspaceId: project.workspaceId,
+          projectId: project._id,
+          type: "clarification.answered",
+          title: `${req.body.responderName || "Client"} answered a clarification on ${project.name}`,
+          message: req.body.answer,
+          payload: { clarificationId: req.params.cid, responderName: req.body.responderName || "Client" },
+        });
+
         return res.json(buildClientSharePayload({ project, version: updatedVersion, shareLink: link }));
+      } catch (error) {
+        if (error.passwordRequired) {
+          return res.status(401).json({ error: error.message, passwordRequired: true });
+        }
+        return next(error);
+      }
+    }
+  );
+
+  // Clients may record approval / changes_requested on the shared brief version (not a legal e-signature)
+  router.post(
+    "/:token/approve",
+    validateBody(ClientApprovalSchema),
+    async (req, res, next) => {
+      try {
+        if (!isFeatureEnabled("FEATURE_APPROVALS", featureFlags)) {
+          return next(httpError(404, "Approval workflow not enabled."));
+        }
+        const { link, project, version } = await resolveValidShare(req);
+        if (link.allowApproval === false) {
+          return next(httpError(403, "This share link does not permit client approval."));
+        }
+
+        const isApproved = req.body.decision === "approved";
+        const record = await ApprovalRecordModel.create({
+          workspaceId: project.workspaceId,
+          projectId: project._id,
+          versionId: version._id,
+          versionNumber: version.versionNumber,
+          shareLinkId: link._id,
+          status: req.body.decision,
+          reviewerName: req.body.reviewerName,
+          reviewerEmail: req.body.reviewerEmail,
+          notes: req.body.notes || "",
+          ipHash: hashReviewerIp(req.ip),
+          baselineLocked: isApproved,
+        });
+
+        const projectUpdates = isApproved
+          ? {
+              status: "approved",
+              approvalStatus: "approved",
+              baselineVersionId: version._id,
+              baselineVersionNumber: version.versionNumber,
+            }
+          : {
+              status: "in_review",
+              approvalStatus: "changes_requested",
+            };
+
+        const updatedProject = await ProjectModel.findOneAndUpdate(
+          { _id: project._id },
+          { $set: projectUpdates },
+          { new: true }
+        );
+
+        await recordAudit({
+          AuditLogModel,
+          workspaceId: project.workspaceId,
+          projectId: project._id,
+          action: isApproved ? "approval.approved" : "approval.changes_requested",
+          resourceType: "approval_record",
+          resourceId: record._id,
+          req,
+          metadata: {
+            versionNumber: version.versionNumber,
+            reviewerName: req.body.reviewerName,
+            decision: req.body.decision,
+          },
+        });
+
+        onNotificationEvent?.({
+          workspaceId: project.workspaceId,
+          projectId: project._id,
+          type: isApproved ? "approval.approved" : "approval.changes_requested",
+          title: `${req.body.reviewerName} marked ${project.name} v${version.versionNumber} as ${req.body.decision.replace("_", " ")}`,
+          payload: { versionNumber: version.versionNumber, decision: req.body.decision },
+        });
+
+        return res.status(201).json({
+          approval: {
+            id: String(record._id),
+            status: record.status,
+            reviewerName: record.reviewerName,
+            versionNumber: record.versionNumber,
+            baselineLocked: record.baselineLocked,
+            approvalNotice: "Approval record only — not a legal e-signature.",
+            createdAt: record.createdAt,
+          },
+          payload: buildClientSharePayload({
+            project: updatedProject || project,
+            version,
+            shareLink: link,
+          }),
+        });
       } catch (error) {
         if (error.passwordRequired) {
           return res.status(401).json({ error: error.message, passwordRequired: true });
