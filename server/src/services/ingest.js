@@ -1,6 +1,8 @@
 import mammoth from "mammoth";
 import { httpError } from "../utils/httpError.js";
 
+export const MAX_COMBINED_TEXT_CHARS = 60000;
+
 /**
  * Extract plain text from a PDF buffer using pdfjs-dist.
  * pdfjs-dist is a pure-JS implementation that works reliably in Node.js
@@ -66,4 +68,38 @@ export async function extractText(filename, buffer) {
     throw httpError(400, "The file has no readable text.");
   }
   return text;
+}
+
+/**
+ * Combines pasted text and zero or more uploaded documents (PDF/DOCX/TXT) into one source string.
+ */
+export async function combineSourceInputs({ text = "", files = [], extractFn = extractText } = {}) {
+  const parts = [];
+  const sourceFiles = [];
+  const trimmedText = typeof text === "string" ? text.trim() : "";
+
+  if (trimmedText) {
+    parts.push(trimmedText);
+  }
+
+  for (const file of files) {
+    if (!file) continue;
+    const extracted = await extractFn(file.originalname, file.buffer);
+    parts.push(`--- Document: ${file.originalname} ---\n${extracted}`);
+    sourceFiles.push({
+      filename: String(file.originalname || "document").slice(0, 255),
+      mimeType: String(file.mimetype || ""),
+      sizeBytes: Number(file.size || file.buffer?.length || 0),
+    });
+  }
+
+  const combined = parts.join("\n\n").trim();
+  if (!combined) {
+    throw httpError(400, "Paste requirements or upload at least one document.");
+  }
+  if (combined.length > MAX_COMBINED_TEXT_CHARS) {
+    throw httpError(413, `Combined input is too long (max ${MAX_COMBINED_TEXT_CHARS} characters).`);
+  }
+
+  return { sourceText: combined, sourceFiles };
 }

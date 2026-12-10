@@ -1,0 +1,190 @@
+{
+  "name": "Healthcare Telehealth & Appointment Portal",
+  "mode": "new_project",
+  "budget": {
+    "status": "provided",
+    "min": 15000,
+    "max": 25000,
+    "currency": "USD",
+    "flexibility": "fixed",
+    "paymentModel": "fixed_price"
+  },
+  "sourceText": "We need a patient portal where patients can book clinic appointments online and join encrypted video consultations. Doctors need a daily schedule calendar and prescription PDF export. Please follow HIPAA-style audit logging and role-based access. We already have a Figma wireframe link we will share shortly.",
+  "stageA": {
+    "summary": "Develop a HIPAA-conscious patient portal for online appointment scheduling, encrypted video consultations, and doctor prescription PDF exports with strict RBAC and audit logging. Existing Figma wireframes will be supplied by the client for design review.",
+    "objectives": {
+      "primary": {
+        "statement": "Deliver a secure patient booking and telehealth consultation portal supporting digital prescriptions within budget.",
+        "successMetrics": ["Zero unauthorized access incidents", "Appointment booking completed in under 90 seconds"],
+        "source": "inferred"
+      },
+      "secondary": [
+        { "statement": "Enable doctors to manage daily schedules and export prescription PDFs.", "source": "client_stated" }
+      ]
+    },
+    "features": {
+      "requested": [
+        {
+          "name": "Online Appointment Booking",
+          "description": "Patients browse available slots and book clinic appointments.",
+          "priority": "Must",
+          "sourceQuote": "patients can book clinic appointments online",
+          "relation": "new",
+          "relatedExistingFeatureId": null,
+          "acceptanceCriteria": ["Double-booking of the same slot is prevented"]
+        },
+        {
+          "name": "Encrypted Video Consultations",
+          "description": "Real-time encrypted video rooms between doctor and patient.",
+          "priority": "Must",
+          "sourceQuote": "join encrypted video consultations",
+          "relation": "new",
+          "relatedExistingFeatureId": null,
+          "acceptanceCriteria": ["Video session uses DTLS/SRTP WebRTC or compliant SDK"]
+        },
+        {
+          "name": "Doctor Schedule & Prescription PDF Export",
+          "description": "Daily calendar view and PDF prescription download.",
+          "priority": "Must",
+          "sourceQuote": "daily schedule calendar and prescription PDF export",
+          "relation": "new",
+          "relatedExistingFeatureId": null,
+          "acceptanceCriteria": ["Exported PDF includes clinic letterhead and digital signature block"]
+        }
+      ],
+      "existing": [],
+      "suggested": [
+        {
+          "name": "Automated SMS Appointment Reminders",
+          "description": "Send reminders 24h and 1h before consultation.",
+          "businessValue": "Reduces patient no-shows by up to 30%.",
+          "userStories": ["As a patient, I want an SMS reminder before my appointment."],
+          "acceptanceCriteria": ["Reminder sent 24 hours prior with join link"],
+          "complexity": "S",
+          "effortDays": 2,
+          "dependencies": ["Online Appointment Booking"],
+          "risks": ["PHI must not appear in SMS body"],
+          "decision": "pending"
+        }
+      ]
+    },
+    "impactOnExisting": [],
+    "assetRequests": [
+      {
+        "type": "figma_link",
+        "reason": "Client mentioned sharing an existing Figma wireframe link.",
+        "necessity": "required"
+      }
+    ],
+    "clarifications": [
+      {
+        "question": "Is formal US HIPAA BAA compliance required with hosting and video vendors?",
+        "category": "security/compliance",
+        "whyItMatters": "HIPAA BAA requirements dictate vendor selection (e.g., AWS/GCP BAA, Twilio/Daily HIPAA tier).",
+        "severity": "blocking",
+        "suggestedDefault": "Assume BAA-eligible cloud and video SDKs are required."
+      }
+    ]
+  },
+  "stageB": {
+    "technicalRequirements": [
+      {
+        "category": "security_compliance",
+        "requirement": "Implement HIPAA-style immutable audit logging and RBAC across all patient endpoints.",
+        "rationale": "Explicitly requested for medical privacy compliance.",
+        "priority": "Must",
+        "source": "client_stated"
+      },
+      {
+        "category": "accessibility",
+        "requirement": "Meet WCAG 2.1 AA contrast and keyboard navigation standards for patient booking flows.",
+        "rationale": "Healthcare portals must serve elderly and visually impaired patients.",
+        "priority": "Should",
+        "source": "ai_suggested"
+      }
+    ],
+    "stack": [
+      {
+        "layer": "frontend",
+        "choice": "React + TypeScript",
+        "reason": "Strong form validation and scheduling UI ecosystems.",
+        "alternatives": ["Next.js"]
+      },
+      {
+        "layer": "integrations",
+        "choice": "Daily.co or Twilio Video",
+        "reason": "Reliable encrypted WebRTC with HIPAA BAA options.",
+        "alternatives": ["LiveKit Cloud"]
+      }
+    ],
+    "budgetAnalysis": {
+      "stated": "USD 15,000 - 25,000 (fixed)",
+      "estimatedRange": "USD 22,000 - 32,000",
+      "feasibility": "tight",
+      "notes": "Fixed budget ceiling is tight if formal HIPAA BAA vendor setup and custom calendar UI are both included."
+    },
+    "risks": [
+      {
+        "risk": "HIPAA BAA vendor licensing costs may exceed fixed budget assumptions.",
+        "likelihood": "high",
+        "impact": "high",
+        "mitigation": "Confirm regulatory jurisdiction before locking video vendor."
+      }
+    ],
+    "assumptions": ["Clinic will provide official doctor registration numbers for prescription templates."],
+    "confidence": {
+      "score": 78,
+      "reasons": ["Clear clinical workflows", "Compliance scope needs explicit confirmation"]
+    }
+  },
+  "stageC": {
+    "milestones": {
+      "phases": [
+        {
+          "order": 1,
+          "name": "Discovery and compliance alignment",
+          "description": "Confirm HIPAA jurisdiction and review Figma wireframes.",
+          "durationDays": 4,
+          "dependsOn": [0],
+          "deliverables": ["Compliance checklist", "Design review notes"],
+          "tasks": [{ "title": "Compliance & Figma review", "effortPersonDays": 4 }],
+          "ownerRole": "Solutions Architect",
+          "acceptanceCriteria": ["Compliance baseline approved"],
+          "risks": ["Late Figma link"],
+          "clientDependencies": ["Figma wireframe link"]
+        },
+        {
+          "order": 2,
+          "name": "Frontend development",
+          "description": "Frontend work completed in 12 days covering patient booking and doctor calendar.",
+          "durationDays": 12,
+          "dependsOn": [1],
+          "deliverables": ["Patient portal UI", "Doctor calendar UI"],
+          "tasks": [{ "title": "Booking & calendar UI", "effortPersonDays": 12 }],
+          "ownerRole": "Frontend Engineer",
+          "acceptanceCriteria": ["WCAG AA checks pass"],
+          "risks": ["Complex timezone handling"],
+          "clientDependencies": ["Clinic branding"]
+        },
+        {
+          "order": 3,
+          "name": "Backend, Video, Security & Launch",
+          "description": "Encrypted video APIs, RBAC, audit logs, prescription PDFs, and UAT.",
+          "durationDays": 14,
+          "dependsOn": [1],
+          "deliverables": ["Audit-logged API", "Encrypted video room integration"],
+          "tasks": [{ "title": "API, RBAC, Video & QA", "effortPersonDays": 16 }],
+          "ownerRole": "Backend Engineer",
+          "acceptanceCriteria": ["RBAC and audit trail tests pass"],
+          "risks": ["WebRTC firewall issues"],
+          "clientDependencies": ["BAA account provisioning"]
+        }
+      ],
+      "assumedTeam": [
+        { "role": "Solutions Architect", "count": 1 },
+        { "role": "Frontend Engineer", "count": 1 },
+        { "role": "Backend Engineer", "count": 1 }
+      ]
+    }
+  }
+}

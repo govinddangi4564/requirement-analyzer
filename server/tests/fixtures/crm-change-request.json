@@ -1,0 +1,182 @@
+{
+  "name": "Existing CRM Change Request",
+  "mode": "change_request",
+  "project": {
+    "name": "B2B Sales CRM",
+    "clientName": "Northstar Logistics",
+    "existingFeatures": [
+      { "featureId": "EF-001", "name": "Lead Pipeline & Deals", "status": "delivered", "notes": "Uses single currency INR" },
+      { "featureId": "EF-002", "name": "Role-based User Auth", "status": "delivered", "notes": "Admin and Sales Rep roles" }
+    ]
+  },
+  "sourceText": "Change Request #2:\n1. Extend the Lead Pipeline & Deals module to support multi-currency quotes (USD, EUR, INR) with daily FX conversion.\n2. Add a Territory Manager role that can view regional pipelines without accessing global admin settings.\n3. Keep existing Role-based User Auth intact.",
+  "stageA": {
+    "summary": "Extend the existing B2B Sales CRM to support multi-currency deal quoting (USD, EUR, INR) with FX conversion inside Lead Pipeline & Deals, and introduce a new Territory Manager role into the delivered RBAC auth system.",
+    "objectives": {
+      "primary": {
+        "statement": "Enable international sales teams to quote deals in USD, EUR, and INR under Territory Manager visibility controls within 3 weeks.",
+        "successMetrics": ["100% of multi-currency deals store both quote currency and base INR value", "Zero privilege escalation across regions"],
+        "source": "inferred"
+      },
+      "secondary": [
+        { "statement": "Preserve existing single-currency deal history during migration.", "source": "inferred" }
+      ]
+    },
+    "features": {
+      "requested": [
+        {
+          "name": "Multi-Currency Deal Quotes & FX Conversion",
+          "description": "Add USD/EUR/INR selection and daily FX conversion to Lead Pipeline & Deals.",
+          "priority": "Must",
+          "sourceQuote": "Extend the Lead Pipeline & Deals module to support multi-currency quotes (USD, EUR, INR) with daily FX conversion",
+          "relation": "extension_of_existing",
+          "relatedExistingFeatureId": "EF-001",
+          "acceptanceCriteria": ["Deals store currency code, FX rate snapshot, and converted base total"]
+        },
+        {
+          "name": "Territory Manager Role",
+          "description": "Introduce regional pipeline read/manage access without global admin permissions.",
+          "priority": "Must",
+          "sourceQuote": "Add a Territory Manager role that can view regional pipelines without accessing global admin settings",
+          "relation": "modification",
+          "relatedExistingFeatureId": "EF-002",
+          "acceptanceCriteria": ["Territory Managers only query deals matching assigned regions"]
+        }
+      ],
+      "existing": [
+        { "id": "EF-001", "name": "Lead Pipeline & Deals", "status": "delivered", "notes": "Single currency INR" },
+        { "id": "EF-002", "name": "Role-based User Auth", "status": "delivered", "notes": "Admin and Sales Rep roles" }
+      ],
+      "suggested": [
+        {
+          "name": "Manual FX Override Audit Trail",
+          "description": "Allow managers to lock custom quote FX rates with audit logging.",
+          "businessValue": "Protects enterprise quotes against daily FX fluctuations.",
+          "userStories": ["As a sales manager, I want to lock an agreed FX rate on a deal."],
+          "acceptanceCriteria": ["Override logs user, timestamp, and reason"],
+          "complexity": "S",
+          "effortDays": 2,
+          "dependencies": ["Multi-Currency Deal Quotes & FX Conversion"],
+          "risks": ["Requires approval threshold rules"],
+          "decision": "pending"
+        }
+      ]
+    },
+    "impactOnExisting": [
+      {
+        "existingFeatureId": "EF-001",
+        "impact": "Existing deal records must backfill currency='INR' and fxRate=1.0; pipeline revenue totals must aggregate converted base values.",
+        "risk": "medium"
+      },
+      {
+        "existingFeatureId": "EF-002",
+        "impact": "RBAC middleware and user schema must expand to support Territory Manager role and region assignments.",
+        "risk": "high"
+      }
+    ],
+    "assetRequests": [],
+    "clarifications": [
+      {
+        "question": "Which FX rate provider API should supply daily rates, and should existing closed deals remain frozen in INR?",
+        "category": "data",
+        "whyItMatters": "Retroactive FX conversion could distort historical revenue reports.",
+        "severity": "blocking",
+        "suggestedDefault": "Freeze historical deals at INR 1.0 and fetch daily ECB/OpenExchangeRates for open deals."
+      }
+    ]
+  },
+  "stageB": {
+    "technicalRequirements": [
+      {
+        "category": "data_storage",
+        "requirement": "Add currency, fxRateAtQuote, and baseAmountINR fields to Deal schema with backward-compatible migration.",
+        "rationale": "Preserves historical reporting accuracy on delivered deals.",
+        "priority": "Must",
+        "source": "inferred"
+      },
+      {
+        "category": "security_compliance",
+        "requirement": "Enforce territory-level query filters server-side in RBAC middleware.",
+        "rationale": "Prevents horizontal privilege escalation between regional managers.",
+        "priority": "Must",
+        "source": "client_stated"
+      }
+    ],
+    "stack": [
+      {
+        "layer": "integrations",
+        "choice": "OpenExchangeRates or Frankfurter FX API",
+        "reason": "Reliable daily FX feed with caching.",
+        "alternatives": ["Fixer.io"]
+      }
+    ],
+    "budgetAnalysis": {
+      "stated": "Time & material (existing retainer)",
+      "estimatedRange": "12 - 16 person-days",
+      "feasibility": "feasible",
+      "notes": "Incremental change fits cleanly in a single sprint."
+    },
+    "risks": [
+      {
+        "risk": "Incorrect territory RBAC scoping could expose cross-region deals.",
+        "likelihood": "medium",
+        "impact": "high",
+        "mitigation": "Add automated cross-territory IDOR tests before release."
+      }
+    ],
+    "assumptions": ["Regions are mapped 1:1 to sales territories."],
+    "confidence": {
+      "score": 88,
+      "reasons": ["Clear existing feature context", "Well-defined incremental scope"]
+    }
+  },
+  "stageC": {
+    "milestones": {
+      "phases": [
+        {
+          "order": 1,
+          "name": "Data migration & RBAC schema update",
+          "description": "Backfill currency on EF-001 and add Territory Manager role to EF-002.",
+          "durationDays": 3,
+          "dependsOn": [0],
+          "deliverables": ["Migration script", "Updated RBAC rules"],
+          "tasks": [{ "title": "Schema & migration", "effortPersonDays": 3 }],
+          "ownerRole": "Backend Engineer",
+          "acceptanceCriteria": ["Existing deals render identically after backfill"],
+          "risks": ["Reporting query mismatch"],
+          "clientDependencies": ["Confirm FX freeze policy"]
+        },
+        {
+          "order": 2,
+          "name": "Frontend development",
+          "description": "Frontend work completed in 4 days for currency selector and territory pipeline filter.",
+          "durationDays": 4,
+          "dependsOn": [1],
+          "deliverables": ["Updated quote form", "Territory dashboard view"],
+          "tasks": [{ "title": "Currency & territory UI", "effortPersonDays": 4 }],
+          "ownerRole": "Frontend Engineer",
+          "acceptanceCriteria": ["UI shows both quote currency and converted total"],
+          "risks": ["Currency rounding display"],
+          "clientDependencies": []
+        },
+        {
+          "order": 3,
+          "name": "FX integration, IDOR QA & release",
+          "description": "Wire daily FX cache, run regression & RBAC tests, and deploy.",
+          "durationDays": 4,
+          "dependsOn": [2],
+          "deliverables": ["FX sync job", "Regression test suite"],
+          "tasks": [{ "title": "FX API + regression QA", "effortPersonDays": 5 }],
+          "ownerRole": "QA & Backend Engineer",
+          "acceptanceCriteria": ["Zero regressions on EF-001 and EF-002"],
+          "risks": ["External FX API downtime"],
+          "clientDependencies": []
+        }
+      ],
+      "assumedTeam": [
+        { "role": "Backend Engineer", "count": 1 },
+        { "role": "Frontend Engineer", "count": 1 }
+      ]
+    }
+  }
+}

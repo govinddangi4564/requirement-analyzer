@@ -1,21 +1,32 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { deleteAnalysis, getAnalysis, markdownUrl } from "../api.js";
+import { useAuth } from "../context/AuthContext.jsx";
 import ResultView from "../components/ResultView.jsx";
 
 export default function AnalysisPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const [analysis, setAnalysis] = useState(null);
-  const [error, setError] = useState("");
+  const { canDelete } = useAuth();
+  const [state, setState] = useState({ id: null, analysis: null, error: "" });
 
   useEffect(() => {
-    setAnalysis(null);
-    setError("");
+    let cancelled = false;
     getAnalysis(id)
-      .then(setAnalysis)
-      .catch((err) => setError(err.message));
+      .then((data) => {
+        if (!cancelled) setState({ id, analysis: data, error: "" });
+      })
+      .catch((err) => {
+        if (!cancelled) setState({ id, analysis: null, error: err.message });
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [id]);
+
+  const loading = state.id !== id;
+  const analysis = loading ? null : state.analysis;
+  const error = loading ? "" : state.error;
 
   async function handleDelete() {
     if (!window.confirm("Delete this analysis?")) return;
@@ -23,7 +34,7 @@ export default function AnalysisPage() {
       await deleteAnalysis(id);
       navigate("/");
     } catch (err) {
-      setError(err.message);
+      setState({ id, analysis, error: err.message });
     }
   }
 
@@ -49,7 +60,11 @@ export default function AnalysisPage() {
           <button type="button" className="button" onClick={() => window.print()}>
             Print / Save as PDF
           </button>
-          <button type="button" className="danger" onClick={handleDelete}>Delete</button>
+          {canDelete && (
+            <button type="button" className="danger" onClick={handleDelete}>
+              Delete
+            </button>
+          )}
         </div>
       </div>
 

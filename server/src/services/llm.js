@@ -45,7 +45,7 @@ function isTransient(error) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export async function geminiGenerate(systemPrompt, userPrompt) {
+export async function geminiGenerate(systemPrompt, userPrompt, meta = {}) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     throw new AnalysisError("GEMINI_API_KEY is not set. Add it to your environment and try again.", 500);
@@ -65,6 +65,13 @@ export async function geminiGenerate(systemPrompt, userPrompt) {
   for (let attempt = 0; ; attempt++) {
     try {
       const response = await ai.models.generateContent(request);
+      if (response.usageMetadata && typeof meta?.onUsage === "function") {
+        meta.onUsage({
+          promptTokens: Number(response.usageMetadata.promptTokenCount || 0),
+          outputTokens: Number(response.usageMetadata.candidatesTokenCount || 0),
+          totalTokens: Number(response.usageMetadata.totalTokenCount || 0),
+        });
+      }
       return response.text ?? "";
     } catch (error) {
       if (Number(error?.status) === 429) {
@@ -87,8 +94,12 @@ export async function geminiGenerate(systemPrompt, userPrompt) {
   }
 }
 
-// `generate` is injectable so tests can run without calling the API.
-export async function analyze(sourceText, generate = geminiGenerate) {
+// `generate` (or `{ generate }` options) is injectable so tests can run without calling the API.
+export async function analyze(sourceText, generateOrOptions = geminiGenerate) {
+  const generate =
+    typeof generateOrOptions === "function"
+      ? generateOrOptions
+      : generateOrOptions?.generate || geminiGenerate;
   if (!sourceText || !sourceText.trim()) {
     throw new Error("Input is empty. Paste requirements or upload a file.");
   }

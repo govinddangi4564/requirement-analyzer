@@ -1,0 +1,224 @@
+{
+  "name": "D2C Ethnic Wear Storefront (Hinglish)",
+  "mode": "new_project",
+  "budget": {
+    "status": "provided",
+    "amount": 350000,
+    "currency": "INR",
+    "flexibility": "flexible",
+    "paymentModel": "fixed_price"
+  },
+  "sourceText": "Client WhatsApp notes:\nHume ek fast mobile-friendly storefront chahiye for ethnic wear.\nCustomer login OTP se hona chahiye aur Razorpay UPI + Cash on Delivery support zaroori hai.\nAdmin panel me order tracking aur GST invoice PDF download chahiye.\nProduct photos aur brand logo next week bhejenge, abhi koi Figma design nahi hai.",
+  "stageA": {
+    "summary": "Build a mobile-first D2C ethnic wear e-commerce storefront with OTP-based customer authentication, Razorpay UPI and Cash on Delivery checkout, and an admin order tracking portal with GST invoice downloads. The client currently lacks Figma designs, logos, and product photography, which must be requested before UI implementation.",
+    "objectives": {
+      "primary": {
+        "statement": "Launch a mobile-first D2C e-commerce storefront with UPI/COD checkout and GST invoicing within 45 days.",
+        "successMetrics": [
+          "Checkout completion rate above 65%",
+          "Mobile LCP under 2.5 seconds",
+          "100% orders generate valid GST PDF invoices"
+        ],
+        "source": "inferred"
+      },
+      "secondary": [
+        { "statement": "Streamline customer onboarding with mobile OTP login.", "source": "client_stated" },
+        { "statement": "Provide real-time admin order management and tracking.", "source": "client_stated" }
+      ]
+    },
+    "features": {
+      "requested": [
+        {
+          "name": "OTP Customer Authentication",
+          "description": "Phone/OTP sign-in for shoppers.",
+          "priority": "Must",
+          "sourceQuote": "Customer login OTP se hona chahiye",
+          "relation": "new",
+          "relatedExistingFeatureId": null,
+          "acceptanceCriteria": ["Users receive OTP via SMS/WhatsApp and authenticate in <30s"]
+        },
+        {
+          "name": "Razorpay UPI and COD Checkout",
+          "description": "Support UPI online payment and Cash on Delivery.",
+          "priority": "Must",
+          "sourceQuote": "Razorpay UPI + Cash on Delivery support zaroori hai",
+          "relation": "new",
+          "relatedExistingFeatureId": null,
+          "acceptanceCriteria": ["Razorpay webhook confirms UPI payments before order confirmation"]
+        },
+        {
+          "name": "Admin Order Tracking & GST Invoice PDF",
+          "description": "Admin order status workflow and downloadable GST invoice PDFs.",
+          "priority": "Must",
+          "sourceQuote": "Admin panel me order tracking aur GST invoice PDF download chahiye",
+          "relation": "new",
+          "relatedExistingFeatureId": null,
+          "acceptanceCriteria": ["Admins can download compliant GST invoice PDF per order"]
+        }
+      ],
+      "existing": [],
+      "suggested": [
+        {
+          "name": "Abandoned Cart WhatsApp Reminder",
+          "description": "Automated reminder when a shopper drops off before completing payment.",
+          "businessValue": "Recovers 10-15% of lost D2C revenue.",
+          "userStories": ["As a store owner, I want automatic reminders sent to shoppers who leave items in cart."],
+          "acceptanceCriteria": ["Trigger reminder 2 hours after cart abandonment if opted in"],
+          "complexity": "M",
+          "effortDays": 3,
+          "dependencies": ["OTP Customer Authentication"],
+          "risks": ["Requires WhatsApp Business template approval"],
+          "decision": "pending"
+        }
+      ]
+    },
+    "impactOnExisting": [],
+    "assetRequests": [
+      {
+        "type": "logo",
+        "reason": "Client mentioned brand logo will be sent next week.",
+        "necessity": "required"
+      },
+      {
+        "type": "photo",
+        "reason": "Product photos are needed for catalog pages.",
+        "necessity": "required"
+      },
+      {
+        "type": "design",
+        "reason": "Client confirmed no Figma design exists yet; UI/UX phase must create wireframes.",
+        "necessity": "required"
+      }
+    ],
+    "clarifications": [
+      {
+        "question": "Which SMS/WhatsApp OTP provider account will be used and who bears messaging fees?",
+        "category": "integrations",
+        "whyItMatters": "OTP delivery reliability and per-OTP cost impact production operations.",
+        "severity": "blocking",
+        "suggestedDefault": "Use MSG91 or Twilio OTP billed directly to client account."
+      }
+    ]
+  },
+  "stageB": {
+    "technicalRequirements": [
+      {
+        "category": "integrations_apis",
+        "requirement": "Integrate Razorpay Orders and Webhooks for UPI settlement verification.",
+        "rationale": "Client explicitly requested Razorpay UPI.",
+        "priority": "Must",
+        "source": "client_stated"
+      },
+      {
+        "category": "security_compliance",
+        "requirement": "Rate-limit OTP generation and verify webhook HMAC signatures.",
+        "rationale": "Prevents OTP flooding and spoofed payment callbacks.",
+        "priority": "Must",
+        "source": "inferred"
+      }
+    ],
+    "stack": [
+      {
+        "layer": "frontend",
+        "choice": "React + Vite / Next.js",
+        "reason": "Fast mobile storefront rendering and SEO friendliness.",
+        "alternatives": ["Remix", "Shopify Hydrogen"]
+      },
+      {
+        "layer": "backend",
+        "choice": "Node.js + Express",
+        "reason": "Clean integration with Razorpay SDK and PDF generation.",
+        "alternatives": ["Fastify", "NestJS"]
+      }
+    ],
+    "budgetAnalysis": {
+      "stated": "INR 350,000 (flexible)",
+      "estimatedRange": "INR 320,000 - INR 450,000",
+      "feasibility": "feasible",
+      "notes": "Fits core MVP scope within stated flexible budget if custom animations are kept modest."
+    },
+    "risks": [
+      {
+        "risk": "Delay in receiving product photos and brand logo delays storefront QA.",
+        "likelihood": "medium",
+        "impact": "medium",
+        "mitigation": "Use placeholder catalog data during development and enforce asset cutoff date."
+      }
+    ],
+    "assumptions": ["Client will provide GSTIN details for invoice templates."],
+    "confidence": {
+      "score": 82,
+      "reasons": ["Clear core checkout and admin features", "Pending OTP provider and visual assets"]
+    }
+  },
+  "stageC": {
+    "milestones": {
+      "phases": [
+        {
+          "order": 1,
+          "name": "Discovery and requirement sign-off",
+          "description": "Finalize catalog structure, GST fields, and OTP vendor.",
+          "durationDays": 3,
+          "dependsOn": [0],
+          "deliverables": ["Signed SRS", "Data schema"],
+          "tasks": [{ "title": "Discovery workshops & SRS", "effortPersonDays": 3 }],
+          "ownerRole": "Product Analyst",
+          "acceptanceCriteria": ["Client signs off SRS"],
+          "risks": ["Unclear GST rules"],
+          "clientDependencies": ["Confirm OTP provider"]
+        },
+        {
+          "order": 2,
+          "name": "UI/UX design",
+          "description": "Create mobile-first storefront wireframes and visual design system.",
+          "durationDays": 6,
+          "dependsOn": [1],
+          "deliverables": ["Figma prototype"],
+          "tasks": [{ "title": "Mobile storefront UI kit", "effortPersonDays": 6 }],
+          "ownerRole": "UI/UX Designer",
+          "acceptanceCriteria": ["Client approves Figma screens"],
+          "risks": ["Missing brand logo"],
+          "clientDependencies": ["Brand logo and color palette"]
+        },
+        {
+          "order": 3,
+          "name": "Frontend development",
+          "description": "Frontend work completed in 10 days covering catalog, cart, OTP login, and checkout UI.",
+          "durationDays": 10,
+          "dependsOn": [2],
+          "deliverables": ["Responsive storefront SPA"],
+          "tasks": [
+            { "title": "Catalog and cart views", "effortPersonDays": 6 },
+            { "title": "Checkout & order tracking UI", "effortPersonDays": 5 }
+          ],
+          "ownerRole": "Frontend Engineer",
+          "acceptanceCriteria": ["Mobile Lighthouse score >= 85"],
+          "risks": ["Missing product photos"],
+          "clientDependencies": ["Product photography"]
+        },
+        {
+          "order": 4,
+          "name": "Backend, integrations & QA launch",
+          "description": "APIs, Razorpay UPI, GST PDFs, security hardening, and deployment.",
+          "durationDays": 12,
+          "dependsOn": [2],
+          "deliverables": ["REST APIs", "GST invoice generator", "Production deploy"],
+          "tasks": [
+            { "title": "Core APIs & DB", "effortPersonDays": 7 },
+            { "title": "Razorpay + OTP + QA", "effortPersonDays": 8 }
+          ],
+          "ownerRole": "Backend Engineer",
+          "acceptanceCriteria": ["All payment & GST tests pass"],
+          "risks": ["Razorpay KYC delays"],
+          "clientDependencies": ["Razorpay merchant credentials"]
+        }
+      ],
+      "assumedTeam": [
+        { "role": "Product Analyst", "count": 1 },
+        { "role": "UI/UX Designer", "count": 1 },
+        { "role": "Frontend Engineer", "count": 1 },
+        { "role": "Backend Engineer", "count": 1 }
+      ]
+    }
+  }
+}
