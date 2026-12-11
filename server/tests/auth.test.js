@@ -381,6 +381,20 @@ test("rate limiters return 429 on auth and analyze endpoints, and CORS rejects d
       assert.equal(goodCors.status, 200);
       assert.equal(goodCors.headers.get("access-control-allow-origin"), "https://app.example.com");
 
+      // Same-origin browser requests succeed automatically (e.g., on Vercel deployments)
+      const sameOriginRes = await fetch(`${base}/api/health`, {
+        headers: { Origin: base },
+      });
+      assert.equal(sameOriginRes.status, 200);
+
+      // Trailing slashes in CORS_ORIGIN are normalized properly
+      await withServer({ corsOrigin: "https://trailing.example.com/" }, async ({ base: b2 }) => {
+        const res2 = await fetch(`${b2}/api/health`, {
+          headers: { Origin: "https://trailing.example.com" },
+        });
+        assert.equal(res2.status, 200);
+      });
+
       // Auth rate limit (authMax=2) triggers 429 on 3rd request
       const reg = await registerUser(base, {
         name: "Rate User",

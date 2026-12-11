@@ -39,30 +39,57 @@ import { getIntegrationStatus } from "./services/integrations.js";
 import { scanAndRedactPII } from "./services/pii.js";
 import { httpError } from "./utils/httpError.js";
 
+function normalizeOrigin(value) {
+  return String(value || "").trim().replace(/\/+$/, "");
+}
+
 function parseAllowedOrigins(envValue) {
   if (!envValue) return [];
   return String(envValue)
     .split(",")
-    .map((item) => item.trim())
+    .map(normalizeOrigin)
     .filter(Boolean);
 }
 
-function buildCorsOptions(allowedOriginsEnv) {
+function buildCorsOptionsDelegate(allowedOriginsEnv) {
   const configured = parseAllowedOrigins(allowedOriginsEnv);
+  const vercelOrigins = [
+    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "",
+    process.env.VERCEL_BRANCH_URL ? `https://${process.env.VERCEL_BRANCH_URL}` : "",
+    process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : "",
+    process.env.APP_BASE_URL || "",
+  ]
+    .map(normalizeOrigin)
+    .filter(Boolean);
+
   const devDefaults =
     process.env.NODE_ENV === "production"
       ? []
       : ["http://localhost:5173", "http://127.0.0.1:5173"];
-  const allowed = new Set(configured.length > 0 ? configured : devDefaults);
+  const allowed = new Set([
+    ...(configured.length > 0 ? configured : devDefaults),
+    ...vercelOrigins,
+  ]);
 
-  return {
-    credentials: true,
-    origin(origin, callback) {
-      // Allow requests without an Origin header (same-origin server calls, curl, tests).
-      if (!origin) return callback(null, true);
-      if (allowed.has(origin)) return callback(null, true);
-      return callback(httpError(403, "Origin not allowed by CORS policy."));
-    },
+  return (req, callback) => {
+    const requestOrigin = normalizeOrigin(req.headers?.origin);
+    const host = String(req.get?.("host") || req.headers?.host || "")
+      .split(",")[0]
+      .trim()
+      .toLowerCase();
+    const proto = String(req.protocol || "http").toLowerCase();
+    const sameOrigin = host ? `${proto}://${host}` : "";
+
+    if (
+      !requestOrigin ||
+      allowed.has(requestOrigin) ||
+      (sameOrigin && requestOrigin.toLowerCase() === sameOrigin)
+    ) {
+      return callback(null, { credentials: true, origin: true });
+    }
+    return callback(httpError(403, "Origin not allowed by CORS policy."));
   };
 }
 
@@ -86,7 +113,7 @@ export function createApp({
 
   app.use(createRequestLogger(requestLogger));
   app.use(helmet());
-  app.use(cors(buildCorsOptions(corsOrigin)));
+  app.use(cors(buildCorsOptionsDelegate(corsOrigin)));
   app.use(cookieParser());
 
   app.use("/api", (req, res, next) => {
