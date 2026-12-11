@@ -10,6 +10,7 @@ import { Asset } from "../src/models/Asset.js";
 import { AuditLog } from "../src/models/AuditLog.js";
 import { ShareLink } from "../src/models/ShareLink.js";
 import { Analysis } from "../src/models/Analysis.js";
+import { ensureSafePartialIndexes } from "../src/config/db.js";
 
 const oid = () => new mongoose.Types.ObjectId();
 
@@ -184,4 +185,62 @@ test("AuditLog, ShareLink, and legacy Analysis validate cleanly", () => {
     result: { objectives: [] },
   });
   assert.equal(legacy.validateSync(), undefined);
+});
+
+test("Project and ProjectVersion omit legacyAnalysisId by default and use partialFilterExpression", () => {
+  const proj = new Project({ workspaceId: oid(), name: "No Null Legacy Id" });
+  const ver = new ProjectVersion({
+    projectId: oid(),
+    workspaceId: oid(),
+    versionNumber: 1,
+    sourceText: "Scope text",
+    result: {},
+  });
+  assert.equal(proj.legacyAnalysisId, undefined);
+  assert.equal(ver.legacyAnalysisId, undefined);
+
+  const projLegacyIdx = Project.schema
+    .indexes()
+    .find(([fields]) => fields.legacyAnalysisId === 1);
+  const verLegacyIdx = ProjectVersion.schema
+    .indexes()
+    .find(([fields]) => fields.legacyAnalysisId === 1);
+
+  assert.deepEqual(projLegacyIdx[1].partialFilterExpression, {
+    legacyAnalysisId: { $type: "objectId" },
+  });
+  assert.equal(projLegacyIdx[1].sparse, undefined);
+  assert.deepEqual(verLegacyIdx[1].partialFilterExpression, {
+    legacyAnalysisId: { $type: "objectId" },
+  });
+  assert.equal(verLegacyIdx[1].sparse, undefined);
+});
+
+test("ensureSafePartialIndexes drops sparse legacyAnalysisId_1 and builds partial ObjectId index", async () => {
+  const dropped = [];
+  const created = [];
+  const fakeConnection = {
+    db: {
+      collection(name) {
+        return {
+          async indexes() {
+            return [{ name: "legacyAnalysisId_1", key: { legacyAnalysisId: 1 }, unique: true, sparse: true }];
+          },
+          async dropIndex(idxName) {
+            dropped.push({ name, idxName });
+          },
+          async createIndex(keys, opts) {
+            created.push({ name, keys, opts });
+          },
+        };
+      },
+    },
+  };
+
+  await ensureSafePartialIndexes(fakeConnection);
+  assert.equal(dropped.length, 2);
+  assert.equal(created.length, 2);
+  assert.deepEqual(created[0].opts.partialFilterExpression, {
+    legacyAnalysisId: { $type: "objectId" },
+  });
 });

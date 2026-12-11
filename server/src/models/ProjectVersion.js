@@ -68,14 +68,17 @@ const projectVersionSchema = new mongoose.Schema(
     },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     editedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
-    legacyAnalysisId: { type: mongoose.Schema.Types.ObjectId, ref: "Analysis", default: null },
+    legacyAnalysisId: { type: mongoose.Schema.Types.ObjectId, ref: "Analysis" },
   },
   { timestamps: true }
 );
 
 projectVersionSchema.index({ projectId: 1, versionNumber: -1 }, { unique: true });
 projectVersionSchema.index({ workspaceId: 1, createdAt: -1 });
-projectVersionSchema.index({ legacyAnalysisId: 1 }, { unique: true, sparse: true });
+projectVersionSchema.index(
+  { legacyAnalysisId: 1 },
+  { unique: true, partialFilterExpression: { legacyAnalysisId: { $type: "objectId" } } }
+);
 
 export const ProjectVersion =
   mongoose.models.ProjectVersion || mongoose.model("ProjectVersion", projectVersionSchema);

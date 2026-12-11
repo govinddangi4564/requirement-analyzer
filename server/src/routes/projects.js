@@ -508,6 +508,17 @@ export function createProjectsRouter({
         return res.status(201).json(payload);
       } catch (error) {
         if (streamMode && res.headersSent) {
+          if (!error.expose) {
+            console.error(
+              JSON.stringify({
+                level: "error",
+                requestId: req.requestId,
+                method: req.method,
+                path: req.originalUrl || req.url,
+                error: error.message,
+              })
+            );
+          }
           sendSseEvent(res, "error", {
             error: error.expose ? error.message : "Analysis failed. Please try again.",
             status: error.status || 500,
@@ -688,6 +699,17 @@ export function createProjectsRouter({
         return res.status(201).json(responseBody);
       } catch (error) {
         if (streamMode && res.headersSent) {
+          if (!error.expose) {
+            console.error(
+              JSON.stringify({
+                level: "error",
+                requestId: req.requestId,
+                method: req.method,
+                path: req.originalUrl || req.url,
+                error: error.message,
+              })
+            );
+          }
           sendSseEvent(res, "error", {
             error: error.expose ? error.message : "Analysis failed. Please try again.",
             status: error.status || 500,
@@ -1728,6 +1750,17 @@ export function createProjectsRouter({
         return res.status(201).json(responseBody);
       } catch (error) {
         if (streamMode && res.headersSent) {
+          if (!error.expose) {
+            console.error(
+              JSON.stringify({
+                level: "error",
+                requestId: req.requestId,
+                method: req.method,
+                path: req.originalUrl || req.url,
+                error: error.message,
+              })
+            );
+          }
           sendSseEvent(res, "error", {
             error: error.expose ? error.message : "Re-analysis failed. Please try again.",
             status: error.status || 500,

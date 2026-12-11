@@ -90,7 +90,7 @@ const projectSchema = new mongoose.Schema(
       type: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
       default: [],
     },
-    legacyAnalysisId: { type: mongoose.Schema.Types.ObjectId, ref: "Analysis", default: null },
+    legacyAnalysisId: { type: mongoose.Schema.Types.ObjectId, ref: "Analysis" },
     archivedAt: { type: Date, default: null },
     baselineVersionId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -110,6 +110,9 @@ const projectSchema = new mongoose.Schema(
 projectSchema.index({ workspaceId: 1, updatedAt: -1 });
 projectSchema.index({ workspaceId: 1, status: 1, updatedAt: -1 });
 projectSchema.index({ name: "text", clientName: "text", tags: "text" });
-projectSchema.index({ legacyAnalysisId: 1 }, { unique: true, sparse: true });
+projectSchema.index(
+  { legacyAnalysisId: 1 },
+  { unique: true, partialFilterExpression: { legacyAnalysisId: { $type: "objectId" } } }
+);
 
 export const Project = mongoose.models.Project || mongoose.model("Project", projectSchema);
