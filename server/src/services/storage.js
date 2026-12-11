@@ -266,7 +266,7 @@ export function createCloudinaryStorageProvider({
     name: "cloudinary",
     async upload({ key, buffer, mimeType, filename }) {
       const timestamp = Math.floor(Date.now() / 1000);
-      const publicId = key.replace(/[^a-zA-Z0-9/_-]/g, "_");
+      const publicId = key.replace(/[^a-zA-Z0-9/._-]/g, "_");
       const signature = signParams({ public_id: publicId, timestamp, type: "authenticated" });
 
       const form = new FormData();
@@ -284,15 +284,21 @@ export function createCloudinaryStorageProvider({
       if (!res.ok) {
         throw httpError(502, `Cloudinary upload failed (${res.status}).`);
       }
-      return { storageKey: publicId, provider: "cloudinary" };
+      const data = await res.json().catch(() => null);
+      return { storageKey: data?.public_id || publicId, provider: "cloudinary" };
     },
     async getSignedDownloadUrl({ storageKey, expiresInSeconds = 300 }) {
-      const expiresAtUnix = Math.floor(Date.now() / 1000) + expiresInSeconds;
-      const toSign = `public_id=${storageKey}&timestamp=${expiresAtUnix}&type=authenticated${apiSecret}`;
-      const signature = crypto.createHash("sha1").update(toSign).digest("hex");
-      const url = `https://api.cloudinary.com/v1_1/${cloudName}/raw/download?public_id=${encodeURIComponent(
+      const nowUnix = Math.floor(Date.now() / 1000);
+      const expiresAtUnix = nowUnix + expiresInSeconds;
+      const signature = signParams({
+        attachment: "true",
+        public_id: storageKey,
+        timestamp: nowUnix,
+        type: "authenticated",
+      });
+      const url = `https://api.cloudinary.com/v1_1/${cloudName}/raw/download?attachment=true&public_id=${encodeURIComponent(
         storageKey
-      )}&timestamp=${expiresAtUnix}&type=authenticated&attachment=true&api_key=${encodeURIComponent(
+      )}&timestamp=${nowUnix}&type=authenticated&api_key=${encodeURIComponent(
         apiKey
       )}&signature=${signature}`;
       return {

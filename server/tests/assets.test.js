@@ -111,6 +111,14 @@ test("S3 and Cloudinary storage adapters sign and upload without local disk", as
   const cSigned = await cloud.getSignedDownloadUrl({ storageKey: cUp.storageKey });
   assert.match(cSigned.url, /attachment=true/);
   assert.match(cSigned.url, /signature=/);
+  const parsedUrl = new URL(cSigned.url);
+  const expectedSig = (await import("node:crypto"))
+    .createHash("sha1")
+    .update(
+      `attachment=true&public_id=${cUp.storageKey}&timestamp=${parsedUrl.searchParams.get("timestamp")}&type=authenticatedsecret`
+    )
+    .digest("hex");
+  assert.equal(parsedUrl.searchParams.get("signature"), expectedSig);
 });
 
 test("download token signing rejects tampering and expired tokens", () => {
